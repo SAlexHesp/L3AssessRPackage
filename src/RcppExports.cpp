@@ -78,14 +78,14 @@ BEGIN_RCPP
 END_RCPP
 }
 // UpdateGrowthAndSurvival_cpp
-List UpdateGrowthAndSurvival_cpp(const int ReprodPattern, const double TimeStep, const int nTimeSteps, const int nLenCl, const double InitRatioFem, NumericMatrix RecLenDist, const double NatMort, NumericVector FemZAtLen, NumericVector MalZAtLen, NumericVector PropFemAtLen, NumericMatrix LTM_Fem, NumericMatrix LTM_Mal, NumericVector FemWtAtLen, NumericVector MalWtAtLen, const double ReprodScale, NumericVector FemPropMatAtLen, NumericVector MalPropMatAtLen);
-RcppExport SEXP _L3Assess_UpdateGrowthAndSurvival_cpp(SEXP ReprodPatternSEXP, SEXP TimeStepSEXP, SEXP nTimeStepsSEXP, SEXP nLenClSEXP, SEXP InitRatioFemSEXP, SEXP RecLenDistSEXP, SEXP NatMortSEXP, SEXP FemZAtLenSEXP, SEXP MalZAtLenSEXP, SEXP PropFemAtLenSEXP, SEXP LTM_FemSEXP, SEXP LTM_MalSEXP, SEXP FemWtAtLenSEXP, SEXP MalWtAtLenSEXP, SEXP ReprodScaleSEXP, SEXP FemPropMatAtLenSEXP, SEXP MalPropMatAtLenSEXP) {
+List UpdateGrowthAndSurvival_cpp(const int ReprodPattern, const double TimeStep, const int nAgeSteps, const int nLenCl, const double InitRatioFem, NumericMatrix RecLenDist, const double NatMort, NumericVector FemZAtLen, NumericVector MalZAtLen, NumericVector PropFemAtLen, NumericMatrix LTM_Fem, NumericMatrix LTM_Mal, NumericVector FemWtAtLen, NumericVector MalWtAtLen, const double ReprodScale, NumericVector FemPropMatAtLen, NumericVector MalPropMatAtLen);
+RcppExport SEXP _L3Assess_UpdateGrowthAndSurvival_cpp(SEXP ReprodPatternSEXP, SEXP TimeStepSEXP, SEXP nAgeStepsSEXP, SEXP nLenClSEXP, SEXP InitRatioFemSEXP, SEXP RecLenDistSEXP, SEXP NatMortSEXP, SEXP FemZAtLenSEXP, SEXP MalZAtLenSEXP, SEXP PropFemAtLenSEXP, SEXP LTM_FemSEXP, SEXP LTM_MalSEXP, SEXP FemWtAtLenSEXP, SEXP MalWtAtLenSEXP, SEXP ReprodScaleSEXP, SEXP FemPropMatAtLenSEXP, SEXP MalPropMatAtLenSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const int >::type ReprodPattern(ReprodPatternSEXP);
     Rcpp::traits::input_parameter< const double >::type TimeStep(TimeStepSEXP);
-    Rcpp::traits::input_parameter< const int >::type nTimeSteps(nTimeStepsSEXP);
+    Rcpp::traits::input_parameter< const int >::type nAgeSteps(nAgeStepsSEXP);
     Rcpp::traits::input_parameter< const int >::type nLenCl(nLenClSEXP);
     Rcpp::traits::input_parameter< const double >::type InitRatioFem(InitRatioFemSEXP);
     Rcpp::traits::input_parameter< NumericMatrix >::type RecLenDist(RecLenDistSEXP);
@@ -100,7 +100,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const double >::type ReprodScale(ReprodScaleSEXP);
     Rcpp::traits::input_parameter< NumericVector >::type FemPropMatAtLen(FemPropMatAtLenSEXP);
     Rcpp::traits::input_parameter< NumericVector >::type MalPropMatAtLen(MalPropMatAtLenSEXP);
-    rcpp_result_gen = Rcpp::wrap(UpdateGrowthAndSurvival_cpp(ReprodPattern, TimeStep, nTimeSteps, nLenCl, InitRatioFem, RecLenDist, NatMort, FemZAtLen, MalZAtLen, PropFemAtLen, LTM_Fem, LTM_Mal, FemWtAtLen, MalWtAtLen, ReprodScale, FemPropMatAtLen, MalPropMatAtLen));
+    rcpp_result_gen = Rcpp::wrap(UpdateGrowthAndSurvival_cpp(ReprodPattern, TimeStep, nAgeSteps, nLenCl, InitRatioFem, RecLenDist, NatMort, FemZAtLen, MalZAtLen, PropFemAtLen, LTM_Fem, LTM_Mal, FemWtAtLen, MalWtAtLen, ReprodScale, FemPropMatAtLen, MalPropMatAtLen));
     return rcpp_result_gen;
 END_RCPP
 }

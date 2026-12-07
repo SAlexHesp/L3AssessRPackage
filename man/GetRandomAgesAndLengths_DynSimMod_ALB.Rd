@@ -6,7 +6,7 @@
 \usage{
 GetRandomAgesAndLengths_DynSimMod_ALB(
   nYears,
-  TimeStep,
+  nAgeSteps,
   nTimeSteps,
   midpt,
   nLenCl,
@@ -17,15 +17,15 @@ GetRandomAgesAndLengths_DynSimMod_ALB(
 \arguments{
 \item{nYears}{number of length classes}
 
-\item{TimeStep}{model timestep}
-
-\item{nTimeSteps}{number of mode time steps per year}
+\item{nAgeSteps}{model timestep}
 
 \item{midpt}{mid points of length classes}
 
 \item{nLenCl}{number of length classes}
 
 \item{ObsRetCatchFreqLenAndAge}{random age at length distributions, from simulation model}
+
+\item{AgeSteps}{number of age steps depending on model time step and max age}
 
 \item{FishSampSize}{annual sample size for data to be simulated (depends on sex and retn vs disc)}
 }

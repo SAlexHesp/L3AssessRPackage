@@ -5,7 +5,7 @@
 \title{Calculate expected annual retained and discarded catch proportions at length, given age, for dynamic simulation model}
 \usage{
 CalcCatchLenPropGivenAge_DynSimMod_ALB(
-  nTimeSteps,
+  nAgeSteps,
   nLenCl,
   midpt,
   RetCatch_Fem_yal,
@@ -15,7 +15,7 @@ CalcCatchLenPropGivenAge_DynSimMod_ALB(
 )
 }
 \arguments{
-\item{nTimeSteps}{number of mode time steps per year}
+\item{nAgeSteps}{number of age steps, dependent on model time step and max age}
 
 \item{nLenCl}{number of length classes}
 

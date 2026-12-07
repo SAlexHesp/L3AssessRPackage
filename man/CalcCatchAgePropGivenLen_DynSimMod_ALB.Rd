@@ -6,7 +6,7 @@
 \usage{
 CalcCatchAgePropGivenLen_DynSimMod_ALB(
   nYears,
-  nTimeSteps,
+  nAgeSteps,
   nLenCl,
   midpt,
   ExpRetCatchPropLengthGivenDecAge_Fem,
@@ -23,7 +23,7 @@ CalcCatchAgePropGivenLen_DynSimMod_ALB(
 \arguments{
 \item{nYears}{number of length classes}
 
-\item{nTimeSteps}{number of mode time steps per year}
+\item{nAgeSteps}{number of age steps depending on model time step and max age}
 
 \item{nLenCl}{number of length classes}
 

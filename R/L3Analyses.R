@@ -6374,10 +6374,11 @@ UpdatePopnDynamics_DynSimMod_ALB <- function(nYears, TimeStep, MaxModelAge, nLen
 
   Years <- 1:nYears
   Ages <- seq(TimeStep,MaxModelAge, TimeStep)
-  nTimeSteps <- length(Ages)
+  nAgeSteps <- length(Ages)
+  StepsPerYear <- round(1/TimeStep)
 
   # numbers/survival at age and length, by year
-  N_Fem_yal <- array(0, dim=(c(nYears+1, nTimeSteps, nLenCl)), dimnames = list(seq(1,nYears+1,1), 1:nTimeSteps, 1:nLenCl))
+  N_Fem_yal <- array(0, dim=(c(nYears+1, nAgeSteps, nLenCl)), dimnames = list(seq(1,nYears+1,1), 1:nAgeSteps, 1:nLenCl))
   N_Mal_yal <- N_Fem_yal
   Surv_Fem_yal = N_Fem_yal; Surv_Mal_yal = N_Fem_yal
   tempSurv_Fem_yal = N_Fem_yal; tempSurv_Mal_yal = N_Fem_yal
@@ -6390,7 +6391,7 @@ UpdatePopnDynamics_DynSimMod_ALB <- function(nYears, TimeStep, MaxModelAge, nLen
   DiscCatch_Fem_yl = RetCatch_Fem_yl; DiscCatch_Mal_yl = RetCatch_Fem_yl; DiscCatch_CombSex_yl = RetCatch_Fem_yl
 
   # retained catches by age and length, by year
-  RetCatch_Fem_yal <- array(0, dim=(c(nYears+1, nTimeSteps, nLenCl)), dimnames = list(seq(1,nYears+1,1), 1:nTimeSteps, 1:nLenCl))
+  RetCatch_Fem_yal <- array(0, dim=(c(nYears+1, nAgeSteps, nLenCl)), dimnames = list(seq(1,nYears+1,1), 1:nAgeSteps, 1:nLenCl))
   RetCatch_Mal_yal <- RetCatch_Fem_yal; RetCatch_CombSex_yal <- RetCatch_Fem_yal
   DiscCatch_Fem_yal <- RetCatch_Fem_yal; DiscCatch_Mal_yal <-  RetCatch_Fem_yal; DiscCatch_CombSex_yal <- RetCatch_Fem_yal
 
@@ -6417,8 +6418,7 @@ UpdatePopnDynamics_DynSimMod_ALB <- function(nYears, TimeStep, MaxModelAge, nLen
       FemSpBiom[t] = Fish_FemSpBiomPerRec * AnnRecruit[t]
       MalSpBiom[t] = (Fish_CombSexSpBiomPerRec * AnnRecruit[t]) - FemSpBiom[t]
 
-      #cat("t",t,"FishSpBiomPerRec",FishSpBiomPerRec,"AnnRecruit[t]",AnnRecruit[t],"FemSpBiom[t]",FemSpBiom[t],'\n')
-      for (a in 1:nTimeSteps) {
+      for (a in 1:nAgeSteps) {
         N_Fem_yal[t,a,] = Fish_FemNPerRecAtAge[a,] * AnnRecruit[t] # 1000s
         N_Mal_yal[t,a,] = Fish_MalNPerRecAtAge[a,] * AnnRecruit[t] # 1000s
       }
@@ -6433,13 +6433,13 @@ UpdatePopnDynamics_DynSimMod_ALB <- function(nYears, TimeStep, MaxModelAge, nLen
     FemZAtLen = NatMort + FemFAtLen
     MalZAtLen = NatMort + MalFAtLen
 
-    for (a in seq(1,nTimeSteps-1,1)) {
-      if (a < nTimeSteps-1) {
-        Surv_Fem_yal[t+1,a+1,] = N_Fem_yal[t,a,] * exp(-FemZAtLen)
-        Surv_Mal_yal[t+1,a+1,] = N_Mal_yal[t,a,] * exp(-MalZAtLen)
+    for (a in seq(1,nAgeSteps-1,1)) {
+      if (a < nAgeSteps-1) {
+        Surv_Fem_yal[t+1,a+1,] = N_Fem_yal[t,a,] * exp(-FemZAtLen * TimeStep)
+        Surv_Mal_yal[t+1,a+1,] = N_Mal_yal[t,a,] * exp(-MalZAtLen * TimeStep)
       } else {
-        Surv_Fem_yal[t+1,a+1,] = N_Fem_yal[t,a,] * exp(-FemZAtLen) / (1 - (exp(-FemZAtLen)))
-        Surv_Mal_yal[t+1,a+1,] = N_Mal_yal[t,a,] * exp(-MalZAtLen) / (1 - (exp(-MalZAtLen)))
+        Surv_Fem_yal[t+1,a+1,] = N_Fem_yal[t,a,] * exp(-FemZAtLen * TimeStep) / (1 - (exp(-FemZAtLen * TimeStep)))
+        Surv_Mal_yal[t+1,a+1,] = N_Mal_yal[t,a,] * exp(-MalZAtLen * TimeStep) / (1 - (exp(-MalZAtLen * TimeStep)))
       }
     }
 
@@ -6448,7 +6448,7 @@ UpdatePopnDynamics_DynSimMod_ALB <- function(nYears, TimeStep, MaxModelAge, nLen
       # assuming that, regardless of fishing pattern, the sex ratio at age is determined by
       # by the logistic curve describing probability of sex change at age
       for (i in 1:nLenCl) {
-        for (a in 1:nTimeSteps-1) {
+        for (a in 1:nAgeSteps-1) {
           tempSurv_Fem_yal[t+1,a+1,i] = PropFemAtLen[i] * (Surv_Fem_yal[t+1,a+1,i] + Surv_Mal_yal[t+1,a+1,i])
           tempSurv_Mal_yal[t+1,a+1,i] = (1 - PropFemAtLen[i]) * (Surv_Fem_yal[t+1,a+1,i] + Surv_Mal_yal[t+1,a+1,i])
           Surv_Fem_yal[t+1,a+1,i] = tempSurv_Fem_yal[t+1,a+1,i]
@@ -6458,7 +6458,7 @@ UpdatePopnDynamics_DynSimMod_ALB <- function(nYears, TimeStep, MaxModelAge, nLen
     } # reproductive pattern
 
     # grow for timestep
-    for (a in 1:nTimeSteps) {
+    for (a in 1:nAgeSteps) {
       # females
       M1=as.vector(t(t(Surv_Fem_yal[t+1,a,])))
       M2=t(LTM_Fem[,])
@@ -6471,7 +6471,7 @@ UpdatePopnDynamics_DynSimMod_ALB <- function(nYears, TimeStep, MaxModelAge, nLen
 
     # calculate spawning biomass
     if (t > 1) {
-      for (a in 1:nTimeSteps) {
+      for (a in 1:nAgeSteps) {
         FemSpBiom[t] = FemSpBiom[t] + (sum(N_Fem_yal[t,a,] * FemPropMatAtLen * (((FemWtAtLen * 1000) ^ ReprodScale) / 1000))) # tonnes
         MalSpBiom[t] = MalSpBiom[t] + (sum(N_Mal_yal[t,a,] * MalPropMatAtLen * (((MalWtAtLen * 1000) ^ ReprodScale) / 1000))) # tonnes
       }
@@ -6481,7 +6481,7 @@ UpdatePopnDynamics_DynSimMod_ALB <- function(nYears, TimeStep, MaxModelAge, nLen
 
 
     # calculate vulnerable biomass (for outputting, e.g. to generate cpue data)
-    for (a in 1:nTimeSteps) {
+    for (a in 1:nAgeSteps) {
       FemVulnBiom[t] = FemVulnBiom[t] + sum(FemSelLandAtLen * N_Fem_yal[t,a,] * FemWtAtLen)
       MalVulnBiom[t] = MalVulnBiom[t] + sum(MalSelLandAtLen * N_Mal_yal[t,a,] * MalWtAtLen)
     }
@@ -6491,7 +6491,7 @@ UpdatePopnDynamics_DynSimMod_ALB <- function(nYears, TimeStep, MaxModelAge, nLen
     if (ReprodPattern == 1 | ReprodPattern == 3) SpBiom[t] = FemSpBiom[t] # gonochoristic or protandrous species
     if (ReprodPattern == 2) SpBiom[t] = CombSexSpBiom[t] # protogynous species
 
-    # annual recruitment
+    # annual recruitment after (initial timestep, when population assumed to be at equilibrium)
     AnnRecruit[t+1] = (SpBiom[t] / (BH_SRRa + BH_SRRb * SpBiom[t])) * random_dev[t]
 
     # add recruits
@@ -6507,16 +6507,16 @@ UpdatePopnDynamics_DynSimMod_ALB <- function(nYears, TimeStep, MaxModelAge, nLen
     FemDiscCatchFAtLen = FMortByYear[t] * FemSelDiscAtLen
     MalDiscCatchFAtLen = FMortByYear[t] * MalSelDiscAtLen
 
-    for (a in 1:nTimeSteps) {
+    for (a in 1:nAgeSteps) {
 
       # calculate retained and discarded catches at length and age for timestep (in numbers)
-      RetCatch_Fem_yal[t,a,] = N_Fem_yal[t,a,] * (FemLandFAtLen / FemZAtLen) * (1 - exp(-FemZAtLen))
-      RetCatch_Mal_yal[t,a,] = N_Mal_yal[t,a,] * (MalLandFAtLen / MalZAtLen) * (1 - exp(-MalZAtLen))
+      RetCatch_Fem_yal[t,a,] = N_Fem_yal[t,a,] * (FemLandFAtLen / FemZAtLen) * (1 - exp(-FemZAtLen * TimeStep))
+      RetCatch_Mal_yal[t,a,] = N_Mal_yal[t,a,] * (MalLandFAtLen / MalZAtLen) * (1 - exp(-MalZAtLen * TimeStep))
       RetCatch_CombSex_yal[t,a,] = RetCatch_Fem_yal[t,a,] + RetCatch_Mal_yal[t,a,]
 
       # calculate retained catch at length and age for timestep (in numbers)
-      DiscCatch_Fem_yal[t,a,] = N_Fem_yal[t,a,] * (FemDiscCatchFAtLen / FemZAtLen) * (1 - exp(-FemZAtLen))
-      DiscCatch_Mal_yal[t,a,] = N_Mal_yal[t,a,] * (MalDiscCatchFAtLen / MalZAtLen) * (1 - exp(-MalZAtLen))
+      DiscCatch_Fem_yal[t,a,] = N_Fem_yal[t,a,] * (FemDiscCatchFAtLen / FemZAtLen) * (1 - exp(-FemZAtLen * TimeStep))
+      DiscCatch_Mal_yal[t,a,] = N_Mal_yal[t,a,] * (MalDiscCatchFAtLen / MalZAtLen) * (1 - exp(-MalZAtLen * TimeStep))
       DiscCatch_CombSex_yal[t,a,] = DiscCatch_Fem_yal[t,a,] + DiscCatch_Mal_yal[t,a,]
 
       RetCatch_Num[t] = RetCatch_Num[t] + sum(RetCatch_CombSex_yal[t,a,])
@@ -6583,7 +6583,7 @@ UpdatePopnDynamics_DynSimMod_ALB <- function(nYears, TimeStep, MaxModelAge, nLen
 #'
 #' @keywords internal
 #'
-#' @param nTimeSteps number of mode time steps per year
+#' @param nAgeSteps number of age steps, dependent on model time step and max age
 #' @param nLenCl number of length classes
 #' @param midpt mid points of length classes
 #' @param RetCatch_Fem_yal expected retained catch numbers of females in each year, at age and and length class
@@ -6592,16 +6592,16 @@ UpdatePopnDynamics_DynSimMod_ALB <- function(nYears, TimeStep, MaxModelAge, nLen
 #' @param DiscCatch_Mal_yal expected discarded catch numbers of males in each year, at age and and length class
 #' @return ExpRetCatchPropLengthGivenDecAge_Fem, ExpRetCatchPropLengthGivenDecAge_Mal,
 #' ExpDiscCatchPropLengthGivenDecAge_Fem, ExpDiscCatchPropLengthGivenDecAge_Mal
-CalcCatchLenPropGivenAge_DynSimMod_ALB <- function(nTimeSteps, nLenCl, midpt, RetCatch_Fem_yal, RetCatch_Mal_yal,
+CalcCatchLenPropGivenAge_DynSimMod_ALB <- function(nAgeSteps, nLenCl, midpt, RetCatch_Fem_yal, RetCatch_Mal_yal,
                                                    DiscCatch_Fem_yal, DiscCatch_Mal_yal) {
 
 
-  EmptyFrame <- array(0, dim=(c(nYears, nTimeSteps, nLenCl)), dimnames = list(seq(1,nYears,1), 1:nTimeSteps, 1:nLenCl))
+  EmptyFrame <- array(0, dim=(c(nYears, nAgeSteps, nLenCl)), dimnames = list(seq(1,nYears,1), 1:nAgeSteps, 1:nLenCl))
   ExpRetCatchPropLengthGivenDecAge_Fem = EmptyFrame; ExpRetCatchPropLengthGivenDecAge_Mal = EmptyFrame
   ExpDiscCatchPropLengthGivenDecAge_Fem = EmptyFrame; ExpDiscCatchPropLengthGivenDecAge_Mal = EmptyFrame
 
   for (t in 1:nYears) {
-    for (a in 1:nTimeSteps) {
+    for (a in 1:nAgeSteps) {
       # retained catches
       if (sum(RetCatch_Fem_yal[t,a,])==0) {
         ExpRetCatchPropLengthGivenDecAge_Fem[t,a,] = 0
@@ -6646,7 +6646,7 @@ CalcCatchLenPropGivenAge_DynSimMod_ALB <- function(nTimeSteps, nLenCl, midpt, Re
 #' @keywords internal
 #'
 #' @param nYears number of length classes
-#' @param nTimeSteps number of model time steps per year
+#' @param nAgeSteps number of age steps, dependent on model time step and max age
 #' @param Ages ages considered by model
 #' @param RetCatch_Fem_yal expected retained catch numbers of females in each year, at age and and length class
 #' @param RetCatch_Mal_yal expected retained catch numbers of males in each year, at age and and length class
@@ -6655,11 +6655,11 @@ CalcCatchLenPropGivenAge_DynSimMod_ALB <- function(nTimeSteps, nLenCl, midpt, Re
 #' @return RetCatchAtDecAge_Fem, RetCatchAtDecAge_Mal, DiscCatchAtDecAge_Fem, DiscCatchAtDecAge_Mal,
 #' ExpRetCatchPropAtDecAge_Fem, ExpRetCatchPropAtDecAge_Mal, ExpDiscCatchPropAtDecAge_Fem,
 #' ExpDiscCatchPropAtDecAge_Mal
-CalcCatchPropAtDecAge_DynSimMod_ALB <- function(nYears, nTimeSteps, Ages, RetCatch_Fem_yal, RetCatch_Mal_yal,
+CalcCatchPropAtDecAge_DynSimMod_ALB <- function(nYears, nAgeSteps, Ages, RetCatch_Fem_yal, RetCatch_Mal_yal,
                                                 DiscCatch_Fem_yal, DiscCatch_Mal_yal) {
 
 
-  EmptyFrame <- data.frame(matrix(nrow = nYears, ncol = nTimeSteps))
+  EmptyFrame <- data.frame(matrix(nrow = nYears, ncol = nAgeSteps))
   colnames(EmptyFrame) <- Ages
   EmptyFrame <- as.matrix(EmptyFrame)
   RetCatchAtDecAge_Fem <- EmptyFrame; RetCatchAtDecAge_Mal <- EmptyFrame
@@ -6669,7 +6669,7 @@ CalcCatchPropAtDecAge_DynSimMod_ALB <- function(nYears, nTimeSteps, Ages, RetCat
 
   # Get expected frequencies at age by year
   for (t in 1:nYears) {
-    for (a in 1:nTimeSteps) {
+    for (a in 1:nAgeSteps) {
 
       # expected retained catches at decimal age
       RetCatchAtDecAge_Fem[t,a] = sum(RetCatch_Fem_yal[t,a,])
@@ -6683,7 +6683,7 @@ CalcCatchPropAtDecAge_DynSimMod_ALB <- function(nYears, nTimeSteps, Ages, RetCat
 
   # Get expected proportions at age by year
   for (t in 1:nYears) {
-    for (a in 1:nTimeSteps) {
+    for (a in 1:nAgeSteps) {
 
       # expected retained catch proportions at decimal age
       ExpRetCatchPropAtDecAge_Fem[t,a] = RetCatchAtDecAge_Fem[t,a] / sum(RetCatchAtDecAge_Fem[t,])
@@ -6717,7 +6717,7 @@ CalcCatchPropAtDecAge_DynSimMod_ALB <- function(nYears, nTimeSteps, Ages, RetCat
 #' @keywords internal
 #'
 #' @param nYears number of length classes
-#' @param nTimeSteps number of mode time steps per year
+#' @param nAgeSteps number of age steps depending on model time step and max age
 #' @param nLenCl number of length classes
 #' @param midpt mid points of length classes
 #' @param ExpRetCatchPropLengthGivenDecAge_Fem Expected female retained catch proportions at length given age
@@ -6732,13 +6732,13 @@ CalcCatchPropAtDecAge_DynSimMod_ALB <- function(nYears, nTimeSteps, Ages, RetCat
 #'
 #' @return ExpRetCatchPropDecAgeGivenLength_Fem, ExpRetCatchPropDecAgeGivenLength_Mal,
 #' ExpDiscCatchPropDecAgeGivenLength_Fem, ExpDiscCatchPropDecAgeGivenLength_Mal
-CalcCatchAgePropGivenLen_DynSimMod_ALB <- function(nYears, nTimeSteps, nLenCl, midpt,
+CalcCatchAgePropGivenLen_DynSimMod_ALB <- function(nYears, nAgeSteps, nLenCl, midpt,
                                                    ExpRetCatchPropLengthGivenDecAge_Fem, ExpRetCatchPropAtDecAge_Fem,
                                                    ExpRetCatchPropLengthGivenDecAge_Mal, ExpRetCatchPropAtDecAge_Mal,
                                                    ExpDiscCatchPropLengthGivenDecAge_Fem, ExpDiscCatchPropAtDecAge_Fem,
                                                    ExpDiscCatchPropLengthGivenDecAge_Mal, ExpDiscCatchPropAtDecAge_Mal, ret_L50) {
 
-  EmptyFrame <- array(0, dim=(c(nYears, nTimeSteps, nLenCl)), dimnames = list(seq(1,nYears,1), 1:nTimeSteps, 1:nLenCl))
+  EmptyFrame <- array(0, dim=(c(nYears, nAgeSteps, nLenCl)), dimnames = list(seq(1,nYears,1), 1:nAgeSteps, 1:nLenCl))
   ExpRetCatchPropDecAgeGivenLength_Fem = EmptyFrame; ExpRetCatchPropDecAgeGivenLength_Mal = EmptyFrame
 
   EmptyFrame2 <- data.frame(matrix(nrow = nYears, ncol = nLenCl))
@@ -6749,7 +6749,7 @@ CalcCatchAgePropGivenLen_DynSimMod_ALB <- function(nYears, nTimeSteps, nLenCl, m
   # retained catches
   for (t in 1:nYears) {
     for (i in 1:nLenCl) {
-      for (a in 1:nTimeSteps) {
+      for (a in 1:nAgeSteps) {
         FractDenom_Fem[t,i] = FractDenom_Fem[t,i] + (ExpRetCatchPropLengthGivenDecAge_Fem[t,a,i] * ExpRetCatchPropAtDecAge_Fem[t,a])
         if (FractDenom_Fem[t,i] == 0) {
           FractDenom_Fem[t,i] = 1E-20
@@ -6759,7 +6759,7 @@ CalcCatchAgePropGivenLen_DynSimMod_ALB <- function(nYears, nTimeSteps, nLenCl, m
           FractDenom_Mal[t,i]= 1E-20
         }
       }
-      for (a in 1:nTimeSteps) {
+      for (a in 1:nAgeSteps) {
         ExpRetCatchPropDecAgeGivenLength_Fem[t,a,i] = (ExpRetCatchPropLengthGivenDecAge_Fem[t,a,i] * ExpRetCatchPropAtDecAge_Fem[t,a]) / FractDenom_Fem[t,i]
         ExpRetCatchPropDecAgeGivenLength_Mal[t,a,i] = (ExpRetCatchPropLengthGivenDecAge_Mal[t,a,i] * ExpRetCatchPropAtDecAge_Mal[t,a]) / FractDenom_Mal[t,i]
       }
@@ -6775,7 +6775,7 @@ CalcCatchAgePropGivenLen_DynSimMod_ALB <- function(nYears, nTimeSteps, nLenCl, m
   if (!is.na(ret_L50[1])) {
     for (t in 1:nYears) {
       for (i in 1:nLenCl) {
-        for (a in 1:nTimeSteps) {
+        for (a in 1:nAgeSteps) {
           FractDenom_Fem[t,i] = FractDenom_Fem[t,i] + (ExpDiscCatchPropLengthGivenDecAge_Fem[t,a,i] * ExpDiscCatchPropAtDecAge_Fem[t,a])
           if (FractDenom_Fem[t,i] == 0) {
             FractDenom_Fem[t,i] = 1E-20
@@ -6785,7 +6785,7 @@ CalcCatchAgePropGivenLen_DynSimMod_ALB <- function(nYears, nTimeSteps, nLenCl, m
             FractDenom_Mal[t,i]= 1E-20
           }
         }
-        for (a in 1:nTimeSteps) {
+        for (a in 1:nAgeSteps) {
           ExpDiscCatchPropDecAgeGivenLength_Fem[t,a,i] = (ExpDiscCatchPropLengthGivenDecAge_Fem[t,a,i] * ExpDiscCatchPropAtDecAge_Fem[t,a]) / FractDenom_Fem[t,i]
           ExpDiscCatchPropDecAgeGivenLength_Mal[t,a,i] = (ExpDiscCatchPropLengthGivenDecAge_Mal[t,a,i] * ExpDiscCatchPropAtDecAge_Mal[t,a]) / FractDenom_Mal[t,i]
         }
@@ -6818,14 +6818,14 @@ CalcCatchAgePropGivenLen_DynSimMod_ALB <- function(nYears, nTimeSteps, nLenCl, m
 #' @keywords internal
 #'
 #' @param nYears number of length classes
-#' @param TimeStep model timestep
-#' @param nTimeSteps number of mode time steps per year
+#' @param nAgeSteps model timestep
+#' @param AgeSteps number of age steps depending on model time step and max age
 #' @param midpt mid points of length classes
 #' @param nLenCl number of length classes
 #' @param FishSampSize annual sample size for data to be simulated (depends on sex and retn vs disc)
 #' @param ObsRetCatchFreqLenAndAge random age at length distributions, from simulation model
 #' @return ObsAgeRetCatch, ObsLenRetCatch
-GetRandomAgesAndLengths_DynSimMod_ALB <- function(nYears, TimeStep, nTimeSteps, midpt, nLenCl,
+GetRandomAgesAndLengths_DynSimMod_ALB <- function(nYears, nAgeSteps, nTimeSteps, midpt, nLenCl,
                                                   SimAnnSampSize, ObsRetCatchFreqLenAndAge) {
 
   EmptyFrame <- data.frame(matrix(nrow = nYears, ncol = SimAnnSampSize))
@@ -6839,7 +6839,7 @@ GetRandomAgesAndLengths_DynSimMod_ALB <- function(nYears, TimeStep, nTimeSteps, 
         x=ObsRetCatchFreqLenAndAge[t,j,i] # number of fish in current length and age class
         if(x>0) {
           fnsh=strt+x-1
-          ObsAgeRetCatch[t,strt:fnsh]=j*TimeStep
+          ObsAgeRetCatch[t,strt:fnsh]=j*nAgeSteps
           ObsLenRetCatch[t,strt:fnsh]=midpt[i]
           strt=strt+x
         }
@@ -6863,7 +6863,7 @@ GetRandomAgesAndLengths_DynSimMod_ALB <- function(nYears, TimeStep, nTimeSteps, 
 #'
 #' @param nYears number of length classes
 #' @param TimeStep model timestep
-#' @param nTimeSteps number of mode time steps per year
+#' @param nAgeSteps number of age steps depending on model time step and max age
 #' @param midpt mid points of length classes
 #' @param nLenCl number of length classes
 #' @param ret_L50 user input retention parameters
@@ -6890,7 +6890,7 @@ GetRandomAgesAndLengths_DynSimMod_ALB <- function(nYears, TimeStep, nTimeSteps, 
 #' ObsLenClDiscCatchMidPt_Fem, ObsLenClDiscCatchMidPt_Mal, ObsLenClDiscCatchMidPt, ObsRetCatchFreqAtDecAge_Fem,
 #' ObsRetCatchFreqAtDecAge_Mal, ObsRetCatchFreqAtDecAge, ObsDiscCatchFreqAtDecAge_Fem, ObsDiscCatchFreqAtDecAge_Mal,
 #' ObsDiscCatchFreqAtDecAge
-GenerateCatchFreqData_DynSimMod_ALB <- function(nYears, TimeStep, nTimeSteps, midpt, nLenCl, ret_L50, SimAnnSampSize, SampleSize_Fem,
+GenerateCatchFreqData_DynSimMod_ALB <- function(nYears, TimeStep, nAgeSteps, midpt, nLenCl, ret_L50, SimAnnSampSize, SampleSize_Fem,
                                                 SampleSize_Mal, SampleSize, DiscSampleSize_Fem, DiscSampleSize_Mal, DiscSampleSize,
                                                 ObsRetCatchFreqAtLen_Fem, ExpRetCatchPropDecAgeGivenLength_Fem,
                                                 ObsRetCatchFreqAtLen_Mal, ExpRetCatchPropDecAgeGivenLength_Mal,
@@ -6898,7 +6898,7 @@ GenerateCatchFreqData_DynSimMod_ALB <- function(nYears, TimeStep, nTimeSteps, mi
                                                 ObsDiscCatchFreqAtLen_Mal, ExpDiscCatchPropDecAgeGivenLength_Mal) {
 
   # generate random observed catch frequencies at length and age
-  EmptyFrame <- array(0, dim=(c(nYears, nTimeSteps, nLenCl)), dimnames = list(seq(1,nYears,1), 1:nTimeSteps, 1:nLenCl))
+  EmptyFrame <- array(0, dim=(c(nYears, nAgeSteps, nLenCl)), dimnames = list(seq(1,nYears,1), 1:nAgeSteps, 1:nLenCl))
   ObsRetCatchFreqAtLengthAndDecAge_Fem = EmptyFrame; ObsRetCatchFreqAtLengthAndDecAge_Mal = EmptyFrame
   ObsRetCatchFreqAtLengthAndDecAge = EmptyFrame
   ObsDiscCatchFreqAtLengthAndDecAge_Fem = EmptyFrame; ObsDiscCatchFreqAtLengthAndDecAge_Mal = EmptyFrame
@@ -6929,12 +6929,12 @@ GenerateCatchFreqData_DynSimMod_ALB <- function(nYears, TimeStep, nTimeSteps, mi
   # get data for individual fish (age classes and mid points of length classes)
 
   # females - retained catch
-  res = GetRandomAgesAndLengths_DynSimMod_ALB(nYears, TimeStep, nTimeSteps, midpt, nLenCl, SimAnnSampSize, ObsRetCatchFreqAtLengthAndDecAge_Fem)
+  res = GetRandomAgesAndLengths_DynSimMod_ALB(nYears, TimeStep, nAgeSteps, midpt, nLenCl, SimAnnSampSize, ObsRetCatchFreqAtLengthAndDecAge_Fem)
   ObsDecAgeRetCatch_Fem = res$ObsAgeRetCatch
   ObsLenClRetCatchMidPt_Fem = res$ObsLenRetCatch
 
   # males - retained catch
-  res = GetRandomAgesAndLengths_DynSimMod_ALB(nYears, TimeStep, nTimeSteps, midpt, nLenCl, SimAnnSampSize, ObsRetCatchFreqAtLengthAndDecAge_Mal)
+  res = GetRandomAgesAndLengths_DynSimMod_ALB(nYears, TimeStep, nAgeSteps, midpt, nLenCl, SimAnnSampSize, ObsRetCatchFreqAtLengthAndDecAge_Mal)
   ObsDecAgeRetCatch_Mal = res$ObsAgeRetCatch
   ObsLenClRetCatchMidPt_Mal = res$ObsLenRetCatch
 
@@ -6948,12 +6948,12 @@ GenerateCatchFreqData_DynSimMod_ALB <- function(nYears, TimeStep, nTimeSteps, mi
   ObsAgeClRetCatch = c(ObsAgeClRetCatch_Fem, ObsAgeClRetCatch_Mal)
 
   # get age frequency data
-  EmptyFrame <- data.frame(matrix(nrow = nYears, ncol = nTimeSteps))
-  colnames(EmptyFrame) <- 1:nTimeSteps; EmptyFrame <- as.matrix(EmptyFrame)
+  EmptyFrame <- data.frame(matrix(nrow = nYears, ncol = nAgeSteps))
+  colnames(EmptyFrame) <- 1:nAgeSteps; EmptyFrame <- as.matrix(EmptyFrame)
   ObsRetCatchFreqAtDecAge_Fem <- EmptyFrame; ObsRetCatchFreqAtDecAge_Mal <- EmptyFrame
   ObsRetCatchFreqAtDecAge <- EmptyFrame
   for (t in 1:nYears) {
-    for (j in 1:nTimeSteps) {
+    for (j in 1:nAgeSteps) {
       ObsRetCatchFreqAtDecAge_Fem[t,j] = sum(ObsRetCatchFreqAtLengthAndDecAge_Fem[t,j,])
       ObsRetCatchFreqAtDecAge_Mal[t,j] = sum(ObsRetCatchFreqAtLengthAndDecAge_Mal[t,j,])
       ObsRetCatchFreqAtDecAge[t,j] = ObsRetCatchFreqAtDecAge_Fem[t,j] + ObsRetCatchFreqAtDecAge_Mal[t,j]
@@ -6967,12 +6967,12 @@ GenerateCatchFreqData_DynSimMod_ALB <- function(nYears, TimeStep, nTimeSteps, mi
 
   } else {
     # females - discarded catch
-    res = GetRandomAgesAndLengths_DynSimMod_ALB(nYears, TimeStep, nTimeSteps, midpt, nLenCl, SimAnnSampSize, ObsDiscCatchFreqAtLengthAndDecAge_Fem)
+    res = GetRandomAgesAndLengths_DynSimMod_ALB(nYears, TimeStep, nAgeSteps, midpt, nLenCl, SimAnnSampSize, ObsDiscCatchFreqAtLengthAndDecAge_Fem)
     ObsDecAgeDiscCatch_Fem = res$ObsAgeRetCatch
     ObsLenClDiscCatchMidPt_Fem = res$ObsLenRetCatch
 
     # males - discarded catch
-    res = GetRandomAgesAndLengths_DynSimMod_ALB(nYears, TimeStep, nTimeSteps, midpt, nLenCl, SimAnnSampSize, ObsDiscCatchFreqAtLengthAndDecAge_Mal)
+    res = GetRandomAgesAndLengths_DynSimMod_ALB(nYears, TimeStep, nAgeSteps, midpt, nLenCl, SimAnnSampSize, ObsDiscCatchFreqAtLengthAndDecAge_Mal)
     ObsDecAgeDiscCatch_Mal = res$ObsAgeRetCatch
     ObsLenClDiscCatchMidPt_Mal = res$ObsLenRetCatch
   }
@@ -6997,12 +6997,12 @@ GenerateCatchFreqData_DynSimMod_ALB <- function(nYears, TimeStep, nTimeSteps, mi
     ObsLenClDiscCatchMidPt = c(ObsLenClDiscCatchMidPt_Fem, ObsLenClDiscCatchMidPt_Mal)
 
     # get age frequency data
-    EmptyFrame <- data.frame(matrix(nrow = nYears, ncol = nTimeSteps))
-    colnames(EmptyFrame) <- 1:nTimeSteps; EmptyFrame <- as.matrix(EmptyFrame)
+    EmptyFrame <- data.frame(matrix(nrow = nYears, ncol = nAgeSteps))
+    colnames(EmptyFrame) <- 1:nAgeSteps; EmptyFrame <- as.matrix(EmptyFrame)
     ObsDiscCatchFreqAtDecAge_Fem <- EmptyFrame; ObsDiscCatchFreqAtDecAge_Mal <- EmptyFrame
     ObsDiscCatchFreqAtDecAge <- EmptyFrame
     for (t in 1:nYears) {
-      for (j in 1:nTimeSteps) {
+      for (j in 1:nAgeSteps) {
         ObsDiscCatchFreqAtDecAge_Fem[t,j] = sum(ObsDiscCatchFreqAtLengthAndDecAge_Fem[t,j,])
         ObsDiscCatchFreqAtDecAge_Mal[t,j] = sum(ObsDiscCatchFreqAtLengthAndDecAge_Mal[t,j,])
         ObsDiscCatchFreqAtDecAge[t,j] = ObsDiscCatchFreqAtDecAge_Fem[t,j] + ObsDiscCatchFreqAtDecAge_Mal[t,j]
@@ -8065,7 +8065,7 @@ SimLenAndAgeFreqData_DynMod_ALB <- function(SimAnnSampSize, nYears, lnSigmaR, au
   res = CalcStockRecruitParams_DynSimMod(ReprodPattern, Unfish_FemSpBiomPerRec, Unfish_CombSexSpBiomPerRec, InitRec, Steepness)
   BH_SRRa = res$BH_SRRa; BH_SRRb = res$BH_SRRb; Unfish_SpBiom = res$Unfish_SpBiom
 
-  # get random recruitment deviations, note values already log back-transformed and bias corrected
+  # get random anuual recruitment deviations, note values already log back-transformed and bias corrected
   random_dev=GetRecruitmentDeviations_DynSimMod(nYears, lnSigmaR, autocorr)
 
   # # calculate ratio of mature males to mature females, by number and egg fertilisation rates
@@ -8122,22 +8122,22 @@ SimLenAndAgeFreqData_DynMod_ALB <- function(SimAnnSampSize, nYears, lnSigmaR, au
 
   # get marginal age and conditional age-at-length composition samples by year
   Ages <- seq(TimeStep,MaxModelAge, TimeStep)
-  nTimeSteps <- length(Ages)
-  Res = CalcCatchLenPropGivenAge_DynSimMod_ALB(nTimeSteps, nLenCl, midpt, RetCatch_Fem_yal, RetCatch_Mal_yal,
+  nAgeSteps <- length(Ages)
+  Res = CalcCatchLenPropGivenAge_DynSimMod_ALB(nAgeSteps, nLenCl, midpt, RetCatch_Fem_yal, RetCatch_Mal_yal,
                                                DiscCatch_Fem_yal, DiscCatch_Mal_yal)
 
   ExpRetCatchPropLengthGivenDecAge_Fem = Res$ExpRetCatchPropLengthGivenDecAge_Fem
   ExpRetCatchPropLengthGivenDecAge_Mal = Res$ExpRetCatchPropLengthGivenDecAge_Mal
   ExpDiscCatchPropLengthGivenDecAge_Fem = Res$ExpDiscCatchPropLengthGivenDecAge_Fem
   ExpDiscCatchPropLengthGivenDecAge_Mal = Res$ExpDiscCatchPropLengthGivenDecAge_Mal
-  res = CalcCatchPropAtDecAge_DynSimMod_ALB(nYears, nTimeSteps, Ages, RetCatch_Fem_yal, RetCatch_Mal_yal,
+  res = CalcCatchPropAtDecAge_DynSimMod_ALB(nYears, nAgeSteps, Ages, RetCatch_Fem_yal, RetCatch_Mal_yal,
                                             DiscCatch_Fem_yal, DiscCatch_Mal_yal)
 
   RetCatchAtDecAge_Fem = res$RetCatchAtDecAge_Fem; RetCatchAtDecAge_Mal = res$RetCatchAtDecAge_Mal
   DiscCatchAtDecAge_Fem = res$DiscCatchAtDecAge_Fem; DiscCatchAtDecAge_Mal = res$DiscCatchAtDecAge_Mal
   ExpRetCatchPropAtDecAge_Fem = res$ExpRetCatchPropAtDecAge_Fem; ExpRetCatchPropAtDecAge_Mal = res$ExpRetCatchPropAtDecAge_Mal
   ExpDiscCatchPropAtDecAge_Fem = res$ExpDiscCatchPropAtDecAge_Fem; ExpDiscCatchPropAtDecAge_Mal = res$ExpDiscCatchPropAtDecAge_Mal
-  res=CalcCatchAgePropGivenLen_DynSimMod_ALB(nYears, nTimeSteps, nLenCl, midpt,
+  res=CalcCatchAgePropGivenLen_DynSimMod_ALB(nYears, nAgeSteps, nLenCl, midpt,
                                              ExpRetCatchPropLengthGivenDecAge_Fem, ExpRetCatchPropAtDecAge_Fem,
                                              ExpRetCatchPropLengthGivenDecAge_Mal, ExpRetCatchPropAtDecAge_Mal,
                                              ExpDiscCatchPropLengthGivenDecAge_Fem, ExpDiscCatchPropAtDecAge_Fem,
@@ -8149,7 +8149,7 @@ SimLenAndAgeFreqData_DynMod_ALB <- function(SimAnnSampSize, nYears, lnSigmaR, au
   ExpDiscCatchPropDecAgeGivenLength_Mal = res$ExpDiscCatchPropDecAgeGivenLength_Mal
 
   # get random catch frequency data
-  res=GenerateCatchFreqData_DynSimMod_ALB(nYears, TimeStep, nTimeSteps, midpt, nLenCl, ret_L50, SimAnnSampSize,
+  res=GenerateCatchFreqData_DynSimMod_ALB(nYears, TimeStep, nAgeSteps, midpt, nLenCl, ret_L50, SimAnnSampSize,
                                           SampleSize_Fem, SampleSize_Mal, SampleSize, DiscSampleSize_Fem, DiscSampleSize_Mal,
                                           DiscSampleSize, ObsRetCatchFreqAtLen_Fem, ExpRetCatchPropDecAgeGivenLength_Fem,
                                           ObsRetCatchFreqAtLen_Mal, ExpRetCatchPropDecAgeGivenLength_Mal,
@@ -8220,6 +8220,7 @@ SimLenAndAgeFreqData_DynMod_ALB <- function(SimAnnSampSize, nYears, lnSigmaR, au
 
   ModelDiag = list(MaxModelAge = MaxModelAge,
                    TimeStep = TimeStep,
+                   nAgeSteps = nAgeSteps,
                    lbnd = lbnd,
                    midpt = midpt,
                    ubnd = midpt,
@@ -9417,11 +9418,19 @@ PlotLengthBasedCatchCurve_Selectivity <- function(params, DistnType, MLL, Select
 
     for (j in 1:nReps) {
       ParamVals = exp(unlist(sims[j,]))
-
-      SelAtLength.sim[j,] = 1 / (1 + exp(-log(19) * (FishLen - ParamVals[2]) / ParamVals[3]))
-      if(length(ParamVals==5)) {
-        RetAtLength.sim[j,] = 1 / (1 + exp(-log(19) * (FishLen - ParamVals[4]) / ParamVals[5]))
-        SelLandAtLength.sim[j,] = SelAtLength.sim[j,] * RetAtLength.sim[j,]
+      if (NatMortType==1) {
+        SelAtLength.sim[j,] = 1 / (1 + exp(-log(19) * (FishLen - ParamVals[2]) / ParamVals[3]))
+        if(length(ParamVals==5)) {
+          RetAtLength.sim[j,] = 1 / (1 + exp(-log(19) * (FishLen - ParamVals[4]) / ParamVals[5]))
+          SelLandAtLength.sim[j,] = SelAtLength.sim[j,] * RetAtLength.sim[j,]
+        }
+      }
+      if (NatMortType==2) {
+        SelAtLength.sim[j,] = 1 / (1 + exp(-log(19) * (FishLen - ParamVals[3]) / ParamVals[4]))
+        if(length(ParamVals==6)) {
+          RetAtLength.sim[j,] = 1 / (1 + exp(-log(19) * (FishLen - ParamVals[5]) / ParamVals[6]))
+          SelLandAtLength.sim[j,] = SelAtLength.sim[j,] * RetAtLength.sim[j,]
+        }
       }
       cat("j",j,"ParamVals",ParamVals,  '\n')
     }
@@ -9492,13 +9501,23 @@ PlotLengthBasedCatchCurve_Selectivity <- function(params, DistnType, MLL, Select
       lines(FishLen, EstLandSel.sim.med, col="black", cex=0.6)
     }
 
-    L50_Est=paste("L50_gear =",round(exp(params[2]),0),"mm")
-    Delta_Est=paste("Delta_gear =",round(exp(params[3]),0),"mm")
-
-    if(length(params)>=5) {
-      L502_Est=paste("L50_land =",round(exp(params[4]),0),"mm")
-      Delta2_Est=paste("Delta_land =",round(exp(params[5]),0),"mm")
+    if (NatMortType==1) {
+      L50_Est=paste("L50_gear =",round(exp(params[2]),0),"mm")
+      Delta_Est=paste("Delta_gear =",round(exp(params[3]),0),"mm")
+      if(length(params)>=5) {
+        L502_Est=paste("L50_land =",round(exp(params[4]),0),"mm")
+        Delta2_Est=paste("Delta_land =",round(exp(params[5]),0),"mm")
+      }
     }
+    if (NatMortType==2) {
+      L50_Est=paste("L50_gear =",round(exp(params[3]),0),"mm")
+      Delta_Est=paste("Delta_gear =",round(exp(params[4]),0),"mm")
+      if(length(params)>=5) {
+        L502_Est=paste("L50_land =",round(exp(params[5]),0),"mm")
+        Delta2_Est=paste("Delta_land =",round(exp(params[6]),0),"mm")
+      }
+    }
+
 
     if(is.na(MLL)) {
       if(length(params)==3 | length(params)==4) {
@@ -9740,14 +9759,14 @@ PlotLengthBasedCatchCurve_Mortality <- function(params, DistnType, MLL, Selectiv
 
   # F at age, associated with fish capture and release
   if (GrowthModelType ==  1 | GrowthModelType == 3) { # single sex
-    plot(midpt, res$FAtLenDisc, "l", main="F (capture + release)", cex.main=1.0, pch=1, cex=0.6,
+    plot(midpt, res$FAtLenDisc, "l", main="F (capt + rel - FDiag)", cex.main=1.0, pch=1, cex=0.6,
          xaxt = "n", yaxt = "n", xlab=list(xaxis_lab,cex=1.2),ylab=NA, frame=F, xlim=c(0,xmax),
          ylim=c(0,ymax), col="red")
     AddAxesAndTickLabelsToPlot(xmin=0, xmax, xint, ymin=0, ymax, yint, cexval=NA, cexaxisval=1, lwdval=1.75, lineval=-0.2, lasval=1)
     mtext(expression(paste(italic("F") ~ (year^{-1}))),las=3,side=2,line=2.5,cex=1.0,lwd=1.75)
   }
   if (GrowthModelType ==  2 | GrowthModelType == 4) { # separate sex
-    plot(midpt, res$FAtLenDisc_Fem, "l", main="F (capture + release)", cex.main=1.0, pch=1, cex=0.6,
+    plot(midpt, res$FAtLenDisc_Fem, "l", main="F (capt + rel - FDiag)", cex.main=1.0, pch=1, cex=0.6,
          xaxt = "n", yaxt = "n", xlab=list(xaxis_lab,cex=1.2),ylab=NA, frame=F, xlim=c(0,xmax),
          ylim=c(0,ymax), col="red")
     AddAxesAndTickLabelsToPlot(xmin=0, xmax, xint, ymin=0, ymax, yint, cexval=NA, cexaxisval=1, lwdval=1.75, lineval=-0.2, lasval=1)
@@ -14243,10 +14262,10 @@ CalcSurvivalAtAge <- function(nTimeSteps, InitRatioFem, NatMort, FMort, FemZAtAg
       FishMalSurvAtAge[j] <- FishMalSurvAtAge[j-1] * exp(-MalZAtAge[j-1] * TimeStep)
     }
     else if (j==nTimeSteps) { # maximum model age, plus group
-      UnfishFemSurvAtAge[j] <- (UnfishFemSurvAtAge[j-1] * exp(-NatMort * TimeStep)) / (1 - exp(-NatMort))
-      UnfishMalSurvAtAge[j] <- (UnfishMalSurvAtAge[j-1] * exp(-NatMort * TimeStep)) / (1 - exp(-NatMort))
-      FishFemSurvAtAge[j] <- FishFemSurvAtAge[j-1] * exp(-FemZAtAge[j-1] * TimeStep) / (1 - exp(-(FMort+NatMort)))
-      FishMalSurvAtAge[j] <- FishMalSurvAtAge[j-1] * exp(-MalZAtAge[j-1] * TimeStep) / (1 - exp(-(FMort+NatMort)))
+      UnfishFemSurvAtAge[j] <- (UnfishFemSurvAtAge[j-1] * exp(-NatMort * TimeStep)) / (1 - exp(-NatMort * TimeStep))
+      UnfishMalSurvAtAge[j] <- (UnfishMalSurvAtAge[j-1] * exp(-NatMort * TimeStep)) / (1 - exp(-NatMort * TimeStep))
+      FishFemSurvAtAge[j] <- FishFemSurvAtAge[j-1] * exp(-FemZAtAge[j-1] * TimeStep) / (1 - exp(-FemZAtAge[j-1] * TimeStep))
+      FishMalSurvAtAge[j] <- FishMalSurvAtAge[j-1] * exp(-MalZAtAge[j-1] * TimeStep) / (1 - exp(-MalZAtAge[j-1] * TimeStep))
     }
 
     if (ReprodPattern > 1) { # hermaphroditic species
@@ -15688,7 +15707,7 @@ CalcYPRAndSPRForFMort_LB<- function(MaxModelAge, TimeStep, lbnd, ubnd, midpt, nL
 
   # number of model time steps
   Ages <- seq(TimeStep,MaxModelAge, TimeStep)
-  nTimeSteps <- length(Ages)
+  nAgeSteps <- length(Ages)
 
   # calculate mean size at age
   MeanSizeAtAge = CalcMeanSizeAtAge(GrowthCurveType, MaxModelAge, Ages, GrowthParams, RefnceAges)
@@ -15741,7 +15760,7 @@ CalcYPRAndSPRForFMort_LB<- function(MaxModelAge, TimeStep, lbnd, ubnd, midpt, nL
   LTM_Mal = CalcLTM_cpp(TimestepGrowthSizeInc_Mal, CV_Mal, lbnd, midpt, ubnd, nLenCl)
 
   # update survival and growth
-  PopnRes = UpdateGrowthAndSurvival_cpp(ReprodPattern, TimeStep, nTimeSteps, nLenCl, InitRatioFem, RecLenDist, NatMort, FemZAtLen,
+  PopnRes = UpdateGrowthAndSurvival_cpp(ReprodPattern, TimeStep, nAgeSteps, nLenCl, InitRatioFem, RecLenDist, NatMort, FemZAtLen,
                                         MalZAtLen, PropFemAtLen, LTM_Fem, LTM_Mal, FemWtAtLen, MalWtAtLen, ReprodScale,
                                         FemPropMatAtLen, MalPropMatAtLen)
 
@@ -15773,13 +15792,13 @@ CalcYPRAndSPRForFMort_LB<- function(MaxModelAge, TimeStep, lbnd, ubnd, midpt, nL
   FishCombSexSpBiom <- FishFemSpBiom + FishMalSpBiom
 
   # calculate catch yield (biomass)
-  FemCatchBiomLen = (FemLandFAtLen/FemZAtLen) * (1-exp(-FemZAtLen)) * Fish_FemNPerRecLen * FemWtAtLen
-  MalCatchBiomLen = (MalLandFAtLen/MalZAtLen) * (1-exp(-MalZAtLen)) * Fish_MalNPerRecLen * MalWtAtLen
+  FemCatchBiomLen = (FemLandFAtLen/FemZAtLen) * (1-exp(-FemZAtLen*TimeStep)) * Fish_FemNPerRecLen * FemWtAtLen
+  MalCatchBiomLen = (MalLandFAtLen/MalZAtLen) * (1-exp(-MalZAtLen*TimeStep)) * Fish_MalNPerRecLen * MalWtAtLen
   CombSexCatchBiomLen = FemCatchBiomLen + MalCatchBiomLen
 
   # calculate catch yield (numbers)
-  FemCatchNumLen = (FemLandFAtLen/FemZAtLen) * (1-exp(-FemZAtLen)) * Fish_FemNPerRecLen
-  MalCatchNumLen = (MalLandFAtLen/MalZAtLen) * (1-exp(-MalZAtLen)) * Fish_MalNPerRecLen
+  FemCatchNumLen = (FemLandFAtLen/FemZAtLen) * (1-exp(-FemZAtLen*TimeStep)) * Fish_FemNPerRecLen
+  MalCatchNumLen = (MalLandFAtLen/MalZAtLen) * (1-exp(-MalZAtLen*TimeStep)) * Fish_MalNPerRecLen
   CombSexCatchNumLen = FemCatchNumLen + MalCatchNumLen
 
   # calculate yield per recruit in kg

@@ -6,7 +6,7 @@
 \usage{
 CalcCatchPropAtDecAge_DynSimMod_ALB(
   nYears,
-  nTimeSteps,
+  nAgeSteps,
   Ages,
   RetCatch_Fem_yal,
   RetCatch_Mal_yal,
@@ -17,7 +17,7 @@ CalcCatchPropAtDecAge_DynSimMod_ALB(
 \arguments{
 \item{nYears}{number of length classes}
 
-\item{nTimeSteps}{number of model time steps per year}
+\item{nAgeSteps}{number of age steps, dependent on model time step and max age}
 
 \item{Ages}{ages considered by model}
 

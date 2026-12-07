@@ -7,7 +7,7 @@
 GenerateCatchFreqData_DynSimMod_ALB(
   nYears,
   TimeStep,
-  nTimeSteps,
+  nAgeSteps,
   midpt,
   nLenCl,
   ret_L50,
@@ -33,7 +33,7 @@ GenerateCatchFreqData_DynSimMod_ALB(
 
 \item{TimeStep}{model timestep}
 
-\item{nTimeSteps}{number of mode time steps per year}
+\item{nAgeSteps}{number of age steps depending on model time step and max age}
 
 \item{midpt}{mid points of length classes}
 

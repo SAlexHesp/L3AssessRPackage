@@ -240,7 +240,7 @@ NumericMatrix CalcLTM_cpp(NumericVector TimeStepGrowthSizeInc, const double CVSi
 }
 
 // [[Rcpp::export]]
-List UpdateGrowthAndSurvival_cpp(const int ReprodPattern, const double TimeStep, const int nTimeSteps, const int nLenCl,
+List UpdateGrowthAndSurvival_cpp(const int ReprodPattern, const double TimeStep, const int nAgeSteps, const int nLenCl,
                                  const double InitRatioFem, NumericMatrix RecLenDist, const double NatMort, NumericVector FemZAtLen,
                                  NumericVector MalZAtLen, NumericVector PropFemAtLen, NumericMatrix LTM_Fem,
                                  NumericMatrix LTM_Mal, NumericVector FemWtAtLen, NumericVector MalWtAtLen, const double ReprodScale,
@@ -249,31 +249,31 @@ List UpdateGrowthAndSurvival_cpp(const int ReprodPattern, const double TimeStep,
   int t;
   int i;
   int ii;
-  NumericMatrix Unfish_FemNPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix Fish_FemNPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix Unfish_MalNPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix Fish_MalNPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix Unfish_FemSurvPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix Fish_FemSurvPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix Unfish_MalSurvPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix Fish_MalSurvPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix tempUnfish_FemSurvPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix tempFish_FemSurvPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix tempUnfish_MalSurvPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix tempFish_MalSurvPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix Unfish_FemSpBiomPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix Fish_FemSpBiomPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix Unfish_MalSpBiomPerRecAtAge(nTimeSteps,nLenCl);
-  NumericMatrix Fish_MalSpBiomPerRecAtAge(nTimeSteps,nLenCl);
+  NumericMatrix Unfish_FemNPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix Fish_FemNPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix Unfish_MalNPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix Fish_MalNPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix Unfish_FemSurvPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix Fish_FemSurvPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix Unfish_MalSurvPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix Fish_MalSurvPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix tempUnfish_FemSurvPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix tempFish_FemSurvPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix tempUnfish_MalSurvPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix tempFish_MalSurvPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix Unfish_FemSpBiomPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix Fish_FemSpBiomPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix Unfish_MalSpBiomPerRecAtAge(nAgeSteps,nLenCl);
+  NumericMatrix Fish_MalSpBiomPerRecAtAge(nAgeSteps,nLenCl);
 
   NumericVector Unfish_FemNPerRec(nLenCl);
   NumericVector Fish_FemNPerRec(nLenCl);
   NumericVector Unfish_MalNPerRec(nLenCl);
   NumericVector Fish_MalNPerRec(nLenCl);
-  NumericVector Unfish_FemSpBiomAtAge(nTimeSteps);
-  NumericVector Fish_FemSpBiomAtAge(nTimeSteps);
-  NumericVector Unfish_MalSpBiomAtAge(nTimeSteps);
-  NumericVector Fish_MalSpBiomAtAge(nTimeSteps);
+  NumericVector Unfish_FemSpBiomAtAge(nAgeSteps);
+  NumericVector Fish_FemSpBiomAtAge(nAgeSteps);
+  NumericVector Unfish_MalSpBiomAtAge(nAgeSteps);
+  NumericVector Fish_MalSpBiomAtAge(nAgeSteps);
 
   NumericVector tempVec1(nLenCl);
   NumericVector tempVec2(nLenCl);
@@ -282,7 +282,7 @@ List UpdateGrowthAndSurvival_cpp(const int ReprodPattern, const double TimeStep,
 
   double tempWt;
 
-  for (t=0; t<nTimeSteps; t++) {
+  for (t=0; t<nAgeSteps; t++) {
     if(t==0) {
       for (i=0; i<nLenCl; i++) {
         Unfish_FemNPerRecAtAge(t,i) = RecLenDist(0,i) * InitRatioFem;
@@ -298,7 +298,7 @@ List UpdateGrowthAndSurvival_cpp(const int ReprodPattern, const double TimeStep,
     } else { // t>0
 
       // calculate survival
-      if (t < nTimeSteps-1) {
+      if (t < nAgeSteps-1) {
         for (i=0; i<nLenCl; i++) {
           // females
           Unfish_FemSurvPerRecAtAge(t,i) = Unfish_FemNPerRecAtAge(t-1,i) * exp(-NatMort*TimeStep);
@@ -309,14 +309,14 @@ List UpdateGrowthAndSurvival_cpp(const int ReprodPattern, const double TimeStep,
           Fish_MalSurvPerRecAtAge(t,i) = Fish_MalNPerRecAtAge(t-1,i) * exp(-MalZAtLen(i)*TimeStep);
         }
       }
-      if (t == nTimeSteps-1) {
+      if (t == nAgeSteps-1) {
         for (i=0; i<nLenCl; i++) {
           // females
-          Unfish_FemSurvPerRecAtAge(t,i) = Unfish_FemNPerRecAtAge(t-1,i) * exp(-NatMort*TimeStep) / (1 - exp(-NatMort));
-          Fish_FemSurvPerRecAtAge(t,i) = Fish_FemNPerRecAtAge(t-1,i) * exp(-FemZAtLen(i)*TimeStep) / (1 - exp(-FemZAtLen(i)));
+          Unfish_FemSurvPerRecAtAge(t,i) = Unfish_FemNPerRecAtAge(t-1,i) * exp(-NatMort*TimeStep) / (1 - exp(-NatMort*TimeStep));
+          Fish_FemSurvPerRecAtAge(t,i) = Fish_FemNPerRecAtAge(t-1,i) * exp(-FemZAtLen(i)*TimeStep) / (1 - exp(-FemZAtLen(i)*TimeStep));
           // males
-          Unfish_MalSurvPerRecAtAge(t,i) = Unfish_MalNPerRecAtAge(t-1,i) * exp(-NatMort*TimeStep) / (1 - exp(-NatMort));
-          Fish_MalSurvPerRecAtAge(t,i) = Fish_MalNPerRecAtAge(t-1,i) * exp(-MalZAtLen(i)*TimeStep) / (1 - exp(-MalZAtLen(i)));
+          Unfish_MalSurvPerRecAtAge(t,i) = Unfish_MalNPerRecAtAge(t-1,i) * exp(-NatMort*TimeStep) / (1 - exp(-NatMort*TimeStep));
+          Fish_MalSurvPerRecAtAge(t,i) = Fish_MalNPerRecAtAge(t-1,i) * exp(-MalZAtLen(i)*TimeStep) / (1 - exp(-MalZAtLen(i)*TimeStep));
         }
       }
 
@@ -364,7 +364,7 @@ List UpdateGrowthAndSurvival_cpp(const int ReprodPattern, const double TimeStep,
   } // t
 
   // calculate unfished mature biomass at age
-  for (t=0; t<nTimeSteps; t++) {
+  for (t=0; t<nAgeSteps; t++) {
     for (i=0; i<nLenCl; i++) {
       tempWt = FemWtAtLen(i) * 1000;
       Unfish_FemSpBiomPerRecAtAge(t,i) = Unfish_FemNPerRecAtAge(t,i) * (pow(tempWt,ReprodScale) / 1000) * FemPropMatAtLen(i);

@@ -17,7 +17,7 @@ CalcLTM_cpp <- function(TimeStepGrowthSizeInc, CVSizeAtAge, lbnd, midpt, ubnd, n
     .Call(`_L3Assess_CalcLTM_cpp`, TimeStepGrowthSizeInc, CVSizeAtAge, lbnd, midpt, ubnd, nLenCl)
 }
 
-UpdateGrowthAndSurvival_cpp <- function(ReprodPattern, TimeStep, nTimeSteps, nLenCl, InitRatioFem, RecLenDist, NatMort, FemZAtLen, MalZAtLen, PropFemAtLen, LTM_Fem, LTM_Mal, FemWtAtLen, MalWtAtLen, ReprodScale, FemPropMatAtLen, MalPropMatAtLen) {
-    .Call(`_L3Assess_UpdateGrowthAndSurvival_cpp`, ReprodPattern, TimeStep, nTimeSteps, nLenCl, InitRatioFem, RecLenDist, NatMort, FemZAtLen, MalZAtLen, PropFemAtLen, LTM_Fem, LTM_Mal, FemWtAtLen, MalWtAtLen, ReprodScale, FemPropMatAtLen, MalPropMatAtLen)
+UpdateGrowthAndSurvival_cpp <- function(ReprodPattern, TimeStep, nAgeSteps, nLenCl, InitRatioFem, RecLenDist, NatMort, FemZAtLen, MalZAtLen, PropFemAtLen, LTM_Fem, LTM_Mal, FemWtAtLen, MalWtAtLen, ReprodScale, FemPropMatAtLen, MalPropMatAtLen) {
+    .Call(`_L3Assess_UpdateGrowthAndSurvival_cpp`, ReprodPattern, TimeStep, nAgeSteps, nLenCl, InitRatioFem, RecLenDist, NatMort, FemZAtLen, MalZAtLen, PropFemAtLen, LTM_Fem, LTM_Mal, FemWtAtLen, MalWtAtLen, ReprodScale, FemPropMatAtLen, MalPropMatAtLen)
 }
 
