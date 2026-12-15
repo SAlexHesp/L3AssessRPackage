@@ -1347,6 +1347,9 @@ GetLengthBasedCatchCurveResults <- function (params, DistnType, GrowthCurveType,
                    ExpRetCatchPropLengthGivenIntAge = res$ExpRetCatchPropLengthGivenIntAge,
                    ExpRetCatchPropLengthGivenIntAge_Fem = res$ExpRetCatchPropLengthGivenIntAge_Fem,
                    ExpRetCatchPropLengthGivenIntAge_Mal = res$ExpRetCatchPropLengthGivenIntAge_Mal,
+                   ExpDiscCatchPropLengthGivenIntAge = res$ExpDiscCatchPropLengthGivenIntAge,
+                   ExpDiscCatchPropLengthGivenIntAge_Fem = res$ExpDiscCatchPropLengthGivenIntAge_Fem,
+                   ExpDiscCatchPropLengthGivenIntAge_Mal = res$ExpDiscCatchPropLengthGivenIntAge_Mal,
                    RetCatchAtLen = res$RetCatchAtLen,
                    TotCatchAtLen = res$TotCatchAtLen,
                    DiscCatchAtLen = res$DiscCatchAtLen,
@@ -1668,19 +1671,24 @@ GetTheta_AgeAndLengthBasedCatchCurve <- function(params, NatMortType, Selectivit
     if (SelectivityType == 3 & GrowthModelType == 2) DM_theta = 1/(1+exp(-params[11]))
     if (SelectivityType == 1 & GrowthModelType == 3) DM_theta = 1/(1+exp(-params[6]))
     if (SelectivityType == 2 & GrowthModelType == 3) DM_theta = 1/(1+exp(-params[8]))
+    if (SelectivityType == 3 & GrowthModelType == 3) DM_theta = 1/(1+exp(-params[10]))
     if (SelectivityType == 1 & GrowthModelType == 4) DM_theta = 1/(1+exp(-params[9]))
     if (SelectivityType == 2 & GrowthModelType == 4) DM_theta = 1/(1+exp(-params[11]))
+    if (SelectivityType == 3 & GrowthModelType == 4) DM_theta = 1/(1+exp(-params[13]))
   }
   if (NatMortType == 2) { # natural mortality estimated with informative prior
     if (SelectivityType == 1 & GrowthModelType == 1) DM_theta = 1/(1+exp(-params[6]))
     if (SelectivityType == 2 & GrowthModelType == 1) DM_theta = 1/(1+exp(-params[8]))
+    if (SelectivityType == 3 & GrowthModelType == 1) DM_theta = 1/(1+exp(-params[10]))
     if (SelectivityType == 1 & GrowthModelType == 2) DM_theta = 1/(1+exp(-params[8]))
     if (SelectivityType == 2 & GrowthModelType == 2) DM_theta = 1/(1+exp(-params[10]))
     if (SelectivityType == 3 & GrowthModelType == 2) DM_theta = 1/(1+exp(-params[12]))
     if (SelectivityType == 1 & GrowthModelType == 3) DM_theta = 1/(1+exp(-params[7]))
     if (SelectivityType == 2 & GrowthModelType == 3) DM_theta = 1/(1+exp(-params[9]))
+    if (SelectivityType == 3 & GrowthModelType == 3) DM_theta = 1/(1+exp(-params[11]))
     if (SelectivityType == 1 & GrowthModelType == 4) DM_theta = 1/(1+exp(-params[10]))
     if (SelectivityType == 2 & GrowthModelType == 4) DM_theta = 1/(1+exp(-params[12]))
+    if (SelectivityType == 3 & GrowthModelType == 4) DM_theta = 1/(1+exp(-params[14]))
   }
 
   return(DM_theta)
@@ -1716,75 +1724,163 @@ CalcObjFunc_AgeAndLengthBasedCatchCurve <- function(params) {
   nAgeCl = length(MinAge:MaxAge)
 
   # get theta value for Dirichlet multinomial distribution (for marginal length NLL)
-  if (DistnType == 2) {
+  if (DistnType == 2) { # Dirichlet multinomial
     DM_theta = GetTheta_AgeAndLengthBasedCatchCurve(params, NatMortType, SelectivityType, GrowthModelType)
   }
-
   if (is.vector(ObsRetCatchFreqAtLen)) { # data available for single or combined sexes only
 
+    # ***************************************
     # get NLL for marginal length composition
-    ExpRetCatchPropInLenClass = Res$ExpRetCatchPropInLenClass
-    if (DistnType == 1) {
-      Length_NLL = CalcMultNLLMargLengthComposition(ObsRetCatchFreqAtLen, ExpRetCatchPropInLenClass)
-    }
-    if (DistnType == 2) {
-      Length_NLL = CalcDirMultNLLMargLengthComposition(ObsRetCatchFreqAtLen, ExpRetCatchPropInLenClass, DM_theta)
-    }
+    # ***************************************
 
-    # get NLL for age at length observations
+    ExpRetCatchPropInLenClass = Res$ExpRetCatchPropInLenClass
+
+    Length_NLL = 0; Length_NLL1 = 0; Length_NLL2 = 0
+    if (DistnType == 1) { # multinomial
+      Length_NLL1 = CalcMultNLLMargLengthComposition(ObsRetCatchFreqAtLen, ExpRetCatchPropInLenClass)
+      if (SelectivityType==3) {
+        ExpDiscCatchPropInLenClass = Res$ExpDiscCatchPropInLenClass
+        Length_NLL2 = CalcMultNLLMargLengthComposition(ObsDiscCatchFreqAtLen, ExpDiscCatchPropInLenClass)
+      }
+    }
+    if (DistnType == 2) { # Dirichlet multinomial
+      Length_NLL1 = CalcDirMultNLLMargLengthComposition(ObsRetCatchFreqAtLen, ExpRetCatchPropInLenClass, DM_theta)
+      if (SelectivityType==3) {  # gear selectivity + retention
+        ExpDiscCatchPropInLenClass = Res$ExpDiscCatchPropInLenClass
+        Length_NLL2 = CalcDirMultNLLMargLengthComposition(ObsDiscCatchFreqAtLen, ExpDiscCatchPropInLenClass, DM_theta)
+      }
+    }
+    Length_NLL = Length_NLL1 + Length_NLL2
+
+    # **************************************
+    # get NLL for age-at length-observations
+    # **************************************
+
     ExpRetCatchPropAtIntAge = as.matrix(Res$ExpRetCatchPropAtIntAge)
     ExpRetCatchPropLengthGivenIntAge = as.matrix(Res$ExpRetCatchPropLengthGivenIntAge)
     ExpRetCatchPropIntAgeGivenLength = CalcExpCatchPropIntAgeGivenLength_cpp(nLenCl, nAgeCl, ExpRetCatchPropLengthGivenIntAge, ExpRetCatchPropAtIntAge)
+    if (SelectivityType==3) { # gear selectivity + retention
+      ExpDiscCatchPropAtIntAge = as.matrix(Res$ExpDiscCatchPropAtIntAge)
+      ExpDiscCatchPropLengthGivenIntAge = as.matrix(Res$ExpDiscCatchPropLengthGivenIntAge)
+      ExpDiscCatchPropIntAgeGivenLength = CalcExpCatchPropIntAgeGivenLength_cpp(nLenCl, nAgeCl, ExpDiscCatchPropLengthGivenIntAge, ExpDiscCatchPropAtIntAge)
+    }
 
+    CondAgeAtLengthNLL = 0; CondAgeAtLengthNLL1 = 0; CondAgeAtLengthNLL2 = 0
     if (TimeStep == 1) {
       ObsRetCatchFreqAtLengthAndIntAge = ObsRetCatchFreqAtLengthAndAge
     } else {
       ObsRetCatchFreqAtLengthAndIntAge = ConvertObsDataFromDecAgesToIntegerAges(TimeStep, MaxAge, nLenCl, ObsRetCatchFreqAtLengthAndAge)
     }
-    CondAgeAtLengthNLL = CalcNLLCondAgeAtLength_cpp(nLenCl, nAgeCl, ObsRetCatchFreqAtLengthAndIntAge, ExpRetCatchPropIntAgeGivenLength)
+    CondAgeAtLengthNLL1 = CalcNLLCondAgeAtLength_cpp(nLenCl, nAgeCl, ObsRetCatchFreqAtLengthAndIntAge, ExpRetCatchPropIntAgeGivenLength)
+
+    if (SelectivityType==3) { # gear selectivity + retention
+      if (TimeStep == 1) {
+        ObsDiscCatchFreqAtLengthAndIntAge = ObsDiscCatchFreqAtLengthAndAge
+      } else {
+        ObsDiscCatchFreqAtLengthAndIntAge = ConvertObsDataFromDecAgesToIntegerAges(TimeStep, MaxAge, nLenCl, ObsDiscCatchFreqAtLengthAndAge)
+      }
+      CondAgeAtLengthNLL2 = CalcNLLCondAgeAtLength_cpp(nLenCl, nAgeCl, ObsDiscCatchFreqAtLengthAndIntAge, ExpDiscCatchPropIntAgeGivenLength)
+    }
+    CondAgeAtLengthNLL = CondAgeAtLengthNLL1 + CondAgeAtLengthNLL2
 
   } else { # data available for separate sexes
 
+    # ***************************************
     # get NLL for marginal length composition
+    # ***************************************
     ExpRetCatchPropInLenClass_Fem = Res$ExpRetCatchPropInLenClass_Fem
     ObsRetCatchFreqAtLen_Fem = unlist(ObsRetCatchFreqAtLen[1,])
     ExpRetCatchPropInLenClass_Mal = Res$ExpRetCatchPropInLenClass_Mal
     ObsRetCatchFreqAtLen_Mal = unlist(ObsRetCatchFreqAtLen[2,])
 
+    if (SelectivityType==3) { # gear selectivity + retention
+      ExpDiscCatchPropInLenClass_Fem = Res$ExpDiscCatchPropInLenClass_Fem
+      ObsDiscCatchFreqAtLen_Fem = unlist(ObsDiscCatchFreqAtLen[1,])
+      ExpDiscCatchPropInLenClass_Mal = Res$ExpDiscCatchPropInLenClass_Mal
+      ObsDiscCatchFreqAtLen_Mal = unlist(ObsDiscCatchFreqAtLen[2,])
+    }
+
+    Length_NLL = 0; Length_NLL_Fem1 = 0; Length_NLL_Mal1 = 0; Length_NLL_Fem2 = 0; Length_NLL_Mal2 = 0
     if (DistnType == 1) {
-      Length_NLL_Fem = CalcMultNLLMargLengthComposition(ObsRetCatchFreqAtLen_Fem, ExpRetCatchPropInLenClass_Fem)
-      Length_NLL_Mal = CalcMultNLLMargLengthComposition(ObsRetCatchFreqAtLen_Mal, ExpRetCatchPropInLenClass_Mal)
+      Length_NLL_Fem1 = CalcMultNLLMargLengthComposition(ObsRetCatchFreqAtLen_Fem, ExpRetCatchPropInLenClass_Fem)
+      Length_NLL_Mal1 = CalcMultNLLMargLengthComposition(ObsRetCatchFreqAtLen_Mal, ExpRetCatchPropInLenClass_Mal)
+      if (SelectivityType==3) { # gear selectivity + retention
+        Length_NLL_Fem2 = CalcMultNLLMargLengthComposition(ObsDiscCatchFreqAtLen_Fem, ExpDiscCatchPropInLenClass_Fem)
+        Length_NLL_Mal2 = CalcMultNLLMargLengthComposition(ObsDiscCatchFreqAtLen_Mal, ExpDiscCatchPropInLenClass_Mal)
+      }
     }
     if (DistnType == 2) {
-      Length_NLL_Fem = CalcDirMultNLLMargLengthComposition(ObsRetCatchFreqAtLen_Fem, ExpRetCatchPropInLenClass_Fem, DM_theta)
-      Length_NLL_Mal = CalcDirMultNLLMargLengthComposition(ObsRetCatchFreqAtLen_Mal, ExpRetCatchPropInLenClass_Mal, DM_theta)
+      Length_NLL_Fem1 = CalcDirMultNLLMargLengthComposition(ObsRetCatchFreqAtLen_Fem, ExpRetCatchPropInLenClass_Fem, DM_theta)
+      Length_NLL_Mal1 = CalcDirMultNLLMargLengthComposition(ObsRetCatchFreqAtLen_Mal, ExpRetCatchPropInLenClass_Mal, DM_theta)
+      if (SelectivityType==3) { # gear selectivity + retention
+        Length_NLL_Fem2 = CalcDirMultNLLMargLengthComposition(ObsDiscCatchFreqAtLen_Fem, ExpDiscCatchPropInLenClass_Fem, DM_theta)
+        Length_NLL_Mal2 = CalcDirMultNLLMargLengthComposition(ObsDiscCatchFreqAtLen_Mal, ExpDiscCatchPropInLenClass_Mal, DM_theta)
+      }
     }
-    Length_NLL = Length_NLL_Fem + Length_NLL_Mal
+    Length_NLL = Length_NLL_Fem1 + Length_NLL_Mal1 + Length_NLL_Fem2 + Length_NLL_Mal2
 
-    # get NLL for age at length observations
+    # **************************************
+    # get NLL for age-at-length observations
+    # **************************************
+
     # females
     ExpRetCatchPropAtIntAge_Fem = as.matrix(Res$ExpRetCatchPropAtIntAge_Fem)
     ExpRetCatchPropLengthGivenIntAge_Fem = as.matrix(Res$ExpRetCatchPropLengthGivenIntAge_Fem)
     ObsRetCatchFreqAtLengthAndAge_Fem = unlist(ObsRetCatchFreqAtLengthAndAge[,,1])
+    if (SelectivityType==3) { # gear selectivity + retention
+      ExpDiscCatchPropAtIntAge_Fem = as.matrix(Res$ExpDiscCatchPropAtIntAge_Fem)
+      ExpDiscCatchPropLengthGivenIntAge_Fem = as.matrix(Res$ExpDiscCatchPropLengthGivenIntAge_Fem)
+      ObsDiscCatchFreqAtLengthAndAge_Fem = unlist(ObsDiscCatchFreqAtLengthAndAge[,,1])
+    }
+
+    CondAgeAtLengthNLL_Fem = 0; CondAgeAtLengthNLL_Fem1 = 0; CondAgeAtLengthNLL_Fem2 = 0
     if (TimeStep == 1) {
       ObsRetCatchFreqAtLengthAndIntAge_Fem = ObsRetCatchFreqAtLengthAndAge_Fem
     } else {
       ObsRetCatchFreqAtLengthAndIntAge_Fem = ConvertObsDataFromDecAgesToIntegerAges(TimeStep, MaxAge, nLenCl, ObsRetCatchFreqAtLengthAndAge_Fem)
     }
     ExpRetCatchPropIntAgeGivenLength_Fem = CalcExpCatchPropIntAgeGivenLength_cpp(nLenCl, nAgeCl, ExpRetCatchPropLengthGivenIntAge_Fem, ExpRetCatchPropAtIntAge_Fem)
-    CondAgeAtLengthNLL_Fem = CalcNLLCondAgeAtLength_cpp(nLenCl, nAgeCl, ObsRetCatchFreqAtLengthAndIntAge_Fem, ExpRetCatchPropIntAgeGivenLength_Fem)
+    CondAgeAtLengthNLL_Fem1 = CalcNLLCondAgeAtLength_cpp(nLenCl, nAgeCl, ObsRetCatchFreqAtLengthAndIntAge_Fem, ExpRetCatchPropIntAgeGivenLength_Fem)
+    if (SelectivityType==3) { # gear selectivity + retention
+      if (TimeStep == 1) {
+        ObsDiscCatchFreqAtLengthAndIntAge_Fem = ObsDiscCatchFreqAtLengthAndAge_Fem
+      } else {
+        ObsDiscCatchFreqAtLengthAndIntAge_Fem = ConvertObsDataFromDecAgesToIntegerAges(TimeStep, MaxAge, nLenCl, ObsDiscCatchFreqAtLengthAndAge_Fem)
+      }
+      ExpDiscCatchPropIntAgeGivenLength_Fem = CalcExpCatchPropIntAgeGivenLength_cpp(nLenCl, nAgeCl, ExpDiscCatchPropLengthGivenIntAge_Fem, ExpDiscCatchPropAtIntAge_Fem)
+      CondAgeAtLengthNLL_Fem2 = CalcNLLCondAgeAtLength_cpp(nLenCl, nAgeCl, ObsDiscCatchFreqAtLengthAndIntAge_Fem, ExpDiscCatchPropIntAgeGivenLength_Fem)
+    }
+
     # males
     ExpRetCatchPropAtIntAge_Mal = as.matrix(Res$ExpRetCatchPropAtIntAge_Mal)
     ExpRetCatchPropLengthGivenIntAge_Mal = as.matrix(Res$ExpRetCatchPropLengthGivenIntAge_Mal)
     ObsRetCatchFreqAtLengthAndAge_Mal = unlist(ObsRetCatchFreqAtLengthAndAge[,,2])
+    if (SelectivityType==3) { # gear selectivity + retention
+      ExpDiscCatchPropAtIntAge_Mal = as.matrix(Res$ExpDiscCatchPropAtIntAge_Mal)
+      ExpDiscCatchPropLengthGivenIntAge_Mal = as.matrix(Res$ExpDiscCatchPropLengthGivenIntAge_Mal)
+      ObsDiscCatchFreqAtLengthAndAge_Mal = unlist(ObsDiscCatchFreqAtLengthAndAge[,,2])
+    }
+
+    CondAgeAtLengthNLL_Mal = 0; CondAgeAtLengthNLL_Mal1 = 0; CondAgeAtLengthNLL_Mal2 = 0
     if (TimeStep == 1) {
       ObsRetCatchFreqAtLengthAndIntAge_Mal = ObsRetCatchFreqAtLengthAndAge_Mal
     } else {
       ObsRetCatchFreqAtLengthAndIntAge_Mal = ConvertObsDataFromDecAgesToIntegerAges(TimeStep, MaxAge, nLenCl, ObsRetCatchFreqAtLengthAndAge_Mal)
     }
     ExpRetCatchPropIntAgeGivenLength_Mal = CalcExpCatchPropIntAgeGivenLength_cpp(nLenCl, nAgeCl, ExpRetCatchPropLengthGivenIntAge_Mal, ExpRetCatchPropAtIntAge_Mal)
-    CondAgeAtLengthNLL_Mal = CalcNLLCondAgeAtLength_cpp(nLenCl, nAgeCl, ObsRetCatchFreqAtLengthAndIntAge_Mal, ExpRetCatchPropIntAgeGivenLength_Mal)
+    CondAgeAtLengthNLL_Mal1 = CalcNLLCondAgeAtLength_cpp(nLenCl, nAgeCl, ObsRetCatchFreqAtLengthAndIntAge_Mal, ExpRetCatchPropIntAgeGivenLength_Mal)
+    if (SelectivityType==3) { # gear selectivity + retention
+      if (TimeStep == 1) {
+        ObsDiscCatchFreqAtLengthAndIntAge_Mal = ObsDiscCatchFreqAtLengthAndAge_Mal
+      } else {
+        ObsDiscCatchFreqAtLengthAndIntAge_Mal = ConvertObsDataFromDecAgesToIntegerAges(TimeStep, MaxAge, nLenCl, ObsDiscCatchFreqAtLengthAndAge_Mal)
+      }
+      ExpDiscCatchPropIntAgeGivenLength_Mal = CalcExpCatchPropIntAgeGivenLength_cpp(nLenCl, nAgeCl, ExpDiscCatchPropLengthGivenIntAge_Mal, ExpDiscCatchPropAtIntAge_Mal)
+      CondAgeAtLengthNLL_Mal2 = CalcNLLCondAgeAtLength_cpp(nLenCl, nAgeCl, ObsDiscCatchFreqAtLengthAndIntAge_Mal, ExpDiscCatchPropIntAgeGivenLength_Mal)
+    }
 
+    CondAgeAtLengthNLL_Fem = CondAgeAtLengthNLL_Fem1 + CondAgeAtLengthNLL_Fem2
+    CondAgeAtLengthNLL_Mal = CondAgeAtLengthNLL_Mal1 + CondAgeAtLengthNLL_Mal2
     CondAgeAtLengthNLL = CondAgeAtLengthNLL_Fem + CondAgeAtLengthNLL_Mal
   }
 
@@ -1869,8 +1965,8 @@ CalcMultNLLMargLengthComposition <- function(ObsRetCatchFreqAtLen, ExpRetCatchPr
 GetSelectParams_AgeAndLengthBasedCatchCurvesCalcs <- function(params, NatMortType, CatchCurveType, SelectivityType) {
 
   # get selectivity parameters for length based or length and age based catch curve model
-  L50 = NA; L95 = NA
-  L50_ret = NA; L95_ret = NA
+  L50 = NA; delta = NA
+  L50_ret = NA; delta_ret = NA
 
     if (NatMortType == 1) { # fixed natural mortality
       if (SelectivityType == 1) { # selectivity fixed input
@@ -1878,13 +1974,13 @@ GetSelectParams_AgeAndLengthBasedCatchCurvesCalcs <- function(params, NatMortTyp
       }
       if (SelectivityType == 2) { # selectivity estimated
         L50 = exp(params[2])
-        L95 = exp(params[3])
+        delta = exp(params[3])
       }
       if (SelectivityType == 3) { # selectivity and retention estimated
         L50 = exp(params[2])
-        L95 = exp(params[3])
+        delta = exp(params[3])
         L50_ret = exp(params[4])
-        L95_ret = exp(params[5])
+        delta_ret = exp(params[5])
       }
     }
 
@@ -1894,18 +1990,18 @@ GetSelectParams_AgeAndLengthBasedCatchCurvesCalcs <- function(params, NatMortTyp
       }
       if (SelectivityType == 2) { # selectivity estimated
         L50 = exp(params[3])
-        L95 = exp(params[4])
+        delta = exp(params[4])
       }
       if (SelectivityType == 3) { # selectivity and retention estimated
         L50 = exp(params[3])
-        L95 = exp(params[4])
+        delta = exp(params[4])
         L50_ret = exp(params[5])
-        L95_ret = exp(params[6])
+        delta_ret = exp(params[6])
       }
     }
 
-  SelParams = c(L50, L95)
-  RetenParams = c(L50_ret, L95_ret)
+  SelParams = c(L50, delta)
+  RetenParams = c(L50_ret, delta_ret)
 
   result = list(SelParams = SelParams,
                 RetenParams = RetenParams)
@@ -1936,6 +2032,7 @@ GetGrowthParams_AgeAndLengthBasedCatchCurvesCalcs <- function(params, NatMortTyp
 
   if (NatMortType == 1) {
     if (GrowthCurveType == 1) { # von Bertalanffy
+
       if (SelectivityType == 1) { # selectivity type = 1 - direct input
         if (nSexes == 1) { # single sex
           Linf = exp(params[2])
@@ -1988,6 +2085,35 @@ GetGrowthParams_AgeAndLengthBasedCatchCurvesCalcs <- function(params, NatMortTyp
             vbK = exp(params[6:7])
             GrowthParams = data.frame(Linf=Linf,vbK=vbK)
             CVSizeAtAge = c(exp(params[8]),exp(params[8]))
+          }
+        }
+      } # selectivity type = 2 - logistic selectivity
+
+      if (SelectivityType==3) { # selectivity type = 3 - gear selectivity and retention
+        if (nSexes == 1) { # single sex
+          Linf = exp(params[6])
+          vbK = exp(params[7])
+          GrowthParams = c(Linf,vbK)
+          CVSizeAtAge = exp(params[8])
+        }
+        if (nSexes == 2) { # 2 sexes
+          if (length(params) == 8) { # single k, fix cv
+            Linf = exp(params[6:7])
+            vbK = exp(c(params[8],params[8]))
+            GrowthParams = data.frame(Linf=Linf,vbK=vbK)
+            CVSizeAtAge = c(CVSizeAtAge,CVSizeAtAge) # fix cv (use global variable input, not in params)
+          }
+          if (length(params) == 9) { # single k, est cv
+            Linf = exp(params[6:7])
+            vbK = exp(c(params[8],params[8]))
+            GrowthParams = data.frame(Linf=Linf,vbK=vbK)
+            CVSizeAtAge = c(exp(params[9]),exp(params[9]))
+          }
+          if (length(params) == 10) { # sep k, est cv
+            Linf = exp(params[6:7])
+            vbK = exp(params[8:9])
+            GrowthParams = data.frame(Linf=Linf,vbK=vbK)
+            CVSizeAtAge = c(exp(params[10]),exp(params[10]))
           }
         }
       } # selectivity type = 2 - logistic selectivity
@@ -2057,7 +2183,6 @@ GetGrowthParams_AgeAndLengthBasedCatchCurvesCalcs <- function(params, NatMortTyp
           GrowthParams = c(Linf,vbK)
           CVSizeAtAge = exp(params[7])
         }
-
         if (nSexes == 2) { # 2 sexes, logistic selectivity
           Linf = exp(params[5:6])
           vbK = exp(params[7:8])
@@ -2065,6 +2190,22 @@ GetGrowthParams_AgeAndLengthBasedCatchCurvesCalcs <- function(params, NatMortTyp
           CVSizeAtAge = c(exp(params[9]),exp(params[9]))
         }
       } # selectivity type = 2 - logistic selectivity
+
+      if (SelectivityType==3) { # selectivity type = 3 - gear selectivity and retention
+        if (nSexes == 1) { # single sex, logistic selectivity
+          Linf = exp(params[7])
+          vbK = exp(params[8])
+          GrowthParams = c(Linf,vbK)
+          CVSizeAtAge = exp(params[9])
+        }
+        if (nSexes == 2) { # 2 sexes, logistic selectivity
+          Linf = exp(params[7:8])
+          vbK = exp(params[9:10])
+          GrowthParams = data.frame(Linf=Linf,vbK=vbK)
+          CVSizeAtAge = c(exp(params[11]),exp(params[11]))
+        }
+      } # selectivity type = 2 - logistic selectivity
+
     } # von Bertalanffy
 
     if (GrowthCurveType == 2) { # Schnute
@@ -2589,7 +2730,10 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
     # expected prop at integer age
     RetCatchAtIntAge = as.vector(unlist(rowSums(RetCatchAtIntAgeLen)))
     ExpRetCatchPropAtIntAge = RetCatchAtIntAge / sum(RetCatchAtIntAge)
-    ExpRetCatchPropLengthGivenIntAge = CalcExpRetCatchPropLengthGivenIntAge(MinAge, MaxAge, midpt, RetCatchAtIntAge, RetCatchAtIntAgeLen)
+    ExpRetCatchPropLengthGivenIntAge = CalcExpCatchPropLengthGivenIntAge(MinAge, MaxAge, midpt, RetCatchAtIntAge, RetCatchAtIntAgeLen)
+    DiscCatchAtIntAge = as.vector(unlist(rowSums(DiscCatchAtIntAgeLen)))
+    ExpDiscCatchPropAtIntAge = DiscCatchAtIntAge / sum(DiscCatchAtIntAge)
+    ExpDiscCatchPropLengthGivenIntAge = CalcExpCatchPropLengthGivenIntAge(MinAge, MaxAge, midpt, DiscCatchAtIntAge, DiscCatchAtIntAgeLen)
 
     TotCatchAtLen_Fem = NA; TotCatchAtLen_Mal = NA
     RetCatchAtLen_Fem = NA; RetCatchAtLen_Mal = NA
@@ -2598,11 +2742,15 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
     RetCatchAtIntAgeLen_Fem = NA; RetCatchAtIntAgeLen_Mal = NA
     DiscCatchAtIntAgeLen_Fem = NA; DiscCatchAtIntAgeLen_Mal = NA
     ExpRetCatchPropLengthGivenIntAge_Fem = NA; ExpRetCatchPropLengthGivenIntAge_Mal = NA
+    ExpDiscCatchPropLengthGivenIntAge_Fem = NA; ExpDiscCatchPropLengthGivenIntAge_Mal = NA
     ExpRetCatchPropInLenClass_Fem = NA; ExpRetCatchPropInLenClass_Mal = NA
     ExpDiscCatchPropInLenClass_Fem = NA; ExpDiscCatchPropInLenClass_Mal = NA
-    ExpTotCatchPropInLenClass_Fem = NA; ExpTotCatchPropInLenClass_Mal = NA
     RetCatchAtIntAge_Fem = NA; RetCatchAtIntAge_Mal = NA
+    DiscCatchAtIntAge_Fem = NA; DiscCatchAtIntAge_Mal = NA
     ExpRetCatchPropAtIntAge_Fem = NA; ExpRetCatchPropAtIntAge_Mal = NA
+    ExpDiscCatchPropAtIntAge_Fem = NA; ExpDiscCatchPropAtIntAge_Mal = NA
+    ExpTotCatchPropInLenClass_Fem = NA; ExpTotCatchPropInLenClass_Mal = NA
+
 
   } # single sex (or combined growth) catch curve
 
@@ -2688,6 +2836,8 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
     DiscCatchAtIntAgeLen_Mal = TotCatchAtIntAgeLen_Fem
     RetCatchAtIntAge_Fem = rep(0,nAgeCl)
     RetCatchAtIntAge_Mal = rep(0,nAgeCl)
+    DiscCatchAtIntAge_Fem = rep(0,nAgeCl)
+    DiscCatchAtIntAge_Mal = rep(0,nAgeCl)
 
       for (t in 1:nTimeSteps) {
         if (TimeStep == 1) {
@@ -2704,21 +2854,30 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
       DiscCatchAtIntAgeLen_Mal[x,] = DiscCatchAtIntAgeLen_Mal[x,] + CatchCurveResults_Mal$DiscCatchAtDecAgeLen[t,]
       RetCatchAtIntAge_Fem[x] = RetCatchAtIntAge_Fem[x] + sum(RetCatchAtIntAgeLen_Fem[x,])
       RetCatchAtIntAge_Mal[x] = RetCatchAtIntAge_Mal[x] + sum(RetCatchAtIntAgeLen_Mal[x,])
+      DiscCatchAtIntAge_Fem[x] = DiscCatchAtIntAge_Fem[x] + sum(DiscCatchAtIntAgeLen_Fem[x,])
+      DiscCatchAtIntAge_Mal[x] = DiscCatchAtIntAge_Mal[x] + sum(DiscCatchAtIntAgeLen_Mal[x,])
     }
     TotCatchAtIntAgeLen = TotCatchAtIntAgeLen_Fem + TotCatchAtIntAgeLen_Mal
     RetCatchAtIntAgeLen = RetCatchAtIntAgeLen_Fem + RetCatchAtIntAgeLen_Mal
     DiscCatchAtIntAgeLen = DiscCatchAtIntAgeLen_Fem + DiscCatchAtIntAgeLen_Mal
 
-    # expected retained catch prop at
+    # expected retained or discarded catch prop at integer age
     ExpRetCatchPropAtIntAge_Fem = RetCatchAtIntAge_Fem / sum(RetCatchAtIntAge_Fem)
     ExpRetCatchPropAtIntAge_Mal = RetCatchAtIntAge_Mal / sum(RetCatchAtIntAge_Mal)
     RetCatchAtIntAge = RetCatchAtIntAge_Fem + RetCatchAtIntAge_Mal
     ExpRetCatchPropAtIntAge = RetCatchAtIntAge / sum(RetCatchAtIntAge)
+    ExpDiscCatchPropAtIntAge_Fem = DiscCatchAtIntAge_Fem / sum(DiscCatchAtIntAge_Fem)
+    ExpDiscCatchPropAtIntAge_Mal = DiscCatchAtIntAge_Mal / sum(DiscCatchAtIntAge_Mal)
+    DiscCatchAtIntAge = DiscCatchAtIntAge_Fem + DiscCatchAtIntAge_Mal
+    ExpDiscCatchPropAtIntAge = DiscCatchAtIntAge / sum(DiscCatchAtIntAge)
 
     # expected prop at age, given length
-    ExpRetCatchPropLengthGivenIntAge_Fem = CalcExpRetCatchPropLengthGivenIntAge(MinAge, MaxAge, midpt, RetCatchAtIntAge_Fem, RetCatchAtIntAgeLen_Fem)
-    ExpRetCatchPropLengthGivenIntAge_Mal = CalcExpRetCatchPropLengthGivenIntAge(MinAge, MaxAge, midpt, RetCatchAtIntAge_Mal, RetCatchAtIntAgeLen_Mal)
-    ExpRetCatchPropLengthGivenIntAge = CalcExpRetCatchPropLengthGivenIntAge(MinAge, MaxAge, midpt, RetCatchAtIntAge, RetCatchAtIntAgeLen)
+    ExpRetCatchPropLengthGivenIntAge_Fem = CalcExpCatchPropLengthGivenIntAge(MinAge, MaxAge, midpt, RetCatchAtIntAge_Fem, RetCatchAtIntAgeLen_Fem)
+    ExpRetCatchPropLengthGivenIntAge_Mal = CalcExpCatchPropLengthGivenIntAge(MinAge, MaxAge, midpt, RetCatchAtIntAge_Mal, RetCatchAtIntAgeLen_Mal)
+    ExpRetCatchPropLengthGivenIntAge = CalcExpCatchPropLengthGivenIntAge(MinAge, MaxAge, midpt, RetCatchAtIntAge, RetCatchAtIntAgeLen)
+    ExpDiscCatchPropLengthGivenIntAge_Fem = CalcExpCatchPropLengthGivenIntAge(MinAge, MaxAge, midpt, DiscCatchAtIntAge_Fem, DiscCatchAtIntAgeLen_Fem)
+    ExpDiscCatchPropLengthGivenIntAge_Mal = CalcExpCatchPropLengthGivenIntAge(MinAge, MaxAge, midpt, DiscCatchAtIntAge_Mal, DiscCatchAtIntAgeLen_Mal)
+    ExpDiscCatchPropLengthGivenIntAge = CalcExpCatchPropLengthGivenIntAge(MinAge, MaxAge, midpt, DiscCatchAtIntAge, DiscCatchAtIntAgeLen)
   }
 
   Results = list(SelectivityAtLen = SelectivityAtLen,
@@ -2741,12 +2900,21 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
                  RetCatchAtIntAge = RetCatchAtIntAge,
                  RetCatchAtIntAge_Fem = RetCatchAtIntAge_Fem,
                  RetCatchAtIntAge_Mal = RetCatchAtIntAge_Mal,
+                 DiscCatchAtIntAge = DiscCatchAtIntAge,
+                 DiscCatchAtIntAge_Fem = DiscCatchAtIntAge_Fem,
+                 DiscCatchAtIntAge_Mal = DiscCatchAtIntAge_Mal,
                  ExpRetCatchPropAtIntAge = ExpRetCatchPropAtIntAge,
                  ExpRetCatchPropAtIntAge_Fem = ExpRetCatchPropAtIntAge_Fem,
                  ExpRetCatchPropAtIntAge_Mal = ExpRetCatchPropAtIntAge_Mal,
+                 ExpDiscCatchPropAtIntAge = ExpDiscCatchPropAtIntAge,
+                 ExpDiscCatchPropAtIntAge_Fem = ExpDiscCatchPropAtIntAge_Fem,
+                 ExpDiscCatchPropAtIntAge_Mal = ExpDiscCatchPropAtIntAge_Mal,
                  ExpRetCatchPropLengthGivenIntAge = ExpRetCatchPropLengthGivenIntAge,
                  ExpRetCatchPropLengthGivenIntAge_Fem = ExpRetCatchPropLengthGivenIntAge_Fem,
                  ExpRetCatchPropLengthGivenIntAge_Mal = ExpRetCatchPropLengthGivenIntAge_Mal,
+                 ExpDiscCatchPropLengthGivenIntAge = ExpDiscCatchPropLengthGivenIntAge,
+                 ExpDiscCatchPropLengthGivenIntAge_Fem = ExpDiscCatchPropLengthGivenIntAge_Fem,
+                 ExpDiscCatchPropLengthGivenIntAge_Mal = ExpDiscCatchPropLengthGivenIntAge_Mal,
                  Linf_Pen = Linf_Pen,
                  L50_Pen = L50_Pen,
                  L95_Pen = L95_Pen,
@@ -2806,8 +2974,10 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' @param nSexes 1 or 2 (for estimating growth parameters)
 #' @param GrowthCurveType 1=von Bertalanffy, 2=Schnute
 #' @param SelectivityType 1=selectivity inputted as vector, 2=logistic selectivity params
-#' @param ObsRetCatchFreqAtLen observed frequencies in length classes
-#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes
+#' @param ObsRetCatchFreqAtLen observed frequencies in length classes (retained catch)
+#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes (retained catch)
+#' @param ObsDiscCatchFreqAtLen observed frequencies in length classes (discard catch)
+#' @param ObsDiscCatchFreqAtLengthAndAge observed frequencies in length and age classes (discard catch)
 #' @param lbnd lower bounds of length classes
 #' @param ubnd upper bounds of length classes
 #' @param midpt mid points of length classes
@@ -2884,6 +3054,8 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' # get data - 1 sex (or combined sexes)
 #' ObsRetCatchFreqAtLen = Res$ObsRetCatchFreqAtLen # 1 sex
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #' # # get data - 2 sexes
 #' # ObsRetCatchFreqAtLen <- data.frame(matrix(nrow = 2, ncol = length(midpt))) # 2 sex
 #' # colnames(ObsRetCatchFreqAtLen) <- midpt
@@ -2892,6 +3064,8 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' # ObsRetCatchFreqAtLengthAndAge = array(c(unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem), unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Mal)),
 #' #                                       c(nTimeSteps, length(midpt), 2), dimnames=list(rownames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem),
 #' #                                                                                      colnames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem)))
+#' # ObsDiscCatchFreqAtLen = NA
+#' # ObsDiscCatchFreqAtLengthAndAge = NA
 #' # get params - 1 sex
 #' nSexes = 1
 #' InitFishMort = 0.3 # specify starting parameters
@@ -2912,7 +3086,8 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' # InitCVSizeAtAge = 0.05
 #' # InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' # params = c(InitFishMort_logit, log(c(InitL50, InitDelta, InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
 #'
 #' # Example with specified selectivity vector
@@ -2938,6 +3113,8 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' # get data - 1 sex (or combined sexes)
 #' ObsRetCatchFreqAtLen = Res$ObsRetCatchFreqAtLen # 1 sex
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #' # get params - 1 sex
 #' nSexes = 1
 #' InitFishMort = 0.3 # specify starting parameters
@@ -2946,7 +3123,8 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' InitCVSizeAtAge = 0.05
 #' InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' params = c(InitFishMort_logit, log(c(InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
 #'
 #' # Example estimating sex-specific growth parameters for a species with sexually-dimorphic growth,
@@ -2986,6 +3164,8 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' # get data - 1 sex (or combined sexes)
 #' ObsRetCatchFreqAtLen = Res$ObsRetCatchFreqAtLen # 1 sex
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #'
 #' # fit catch curve model
 #' nSexes = 2
@@ -2997,7 +3177,8 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' InitCVSizeAtAge = 0.04
 #' InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' params = c(InitFishMort_logit, log(c(InitL50, InitDelta, InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
 #'
 #' # Examples for when data are available in 'raw' form, i.e. as lengths and ages for individual fish
@@ -3046,6 +3227,9 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' colnames(ObsRetCatchFreqAtLengthAndAge) <- lbnd
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(table(factor(FishAges, levels=1:MaxAge),
 #'                                                 factor(lbns, levels=c(lbnd))))
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
+#'
 #' # fit model
 #' nSexes  = 1
 #' InitFishMort = 0.3 # specify starting parameters
@@ -3056,7 +3240,8 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' InitCVSizeAtAge = 0.05
 #' InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' params = c(InitFishMort_logit, log(c(InitL50, InitDelta, InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
 #' # 2 sexes, using data for individual fish
 #' # Simulate data
@@ -3108,6 +3293,9 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' ObsRetCatchFreqAtLengthAndAge = array(c(unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem), unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Mal)),
 #'                                       c(nTimeSteps, length(midpt), 2), dimnames=list(rownames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem),
 #'                                                                                      colnames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem)))
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
+#'
 #' # fit model
 #' # get params - 2 sexes
 #' nSexes = 2
@@ -3119,7 +3307,8 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' InitCVSizeAtAge = 0.05
 #' InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' params = c(InitFishMort_logit, log(c(InitL50, InitDelta, InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
 #'
 #' # Fit single (or combined) sex model using Schnute growth curve
@@ -3157,6 +3346,8 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' # fit model
 #' ObsRetCatchFreqAtLen = Res$ObsRetCatchFreqAtLen
 #' ObsRetCatchFreqAtLengthAndAge = Res$ObsRetCatchFreqAtLengthAndDecAge
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #' lbnd = Res$lbnd
 #' midpt = Res$midpt
 #' ubnd = Res$ubnd
@@ -3169,7 +3360,8 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' RefnceAges = c(0,20)
 #' y2=900; a=0.15; b=1.5; InitCVSizeAtAge = 0.1
 #' params = c(InitFishMort_logit, log(InitL50), log(InitDelta), log(y2), a, b, log(InitCVSizeAtAge))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
 #' # if wanting to obtain estimated lengths-at-ages over larger age range,
 #' # extrapolating beyond MaxAge (using WAFishBiology package)
@@ -3223,6 +3415,8 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' # get data - 1 sex (or combined sexes)
 #' ObsRetCatchFreqAtLen = Res$ObsRetCatchFreqAtLen # 1 sex
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #' # get params - 1 sex
 #' nSexes = 1
 #' InitFishMort = 0.3 # specify starting parameters
@@ -3234,7 +3428,8 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' InitCVSizeAtAge = 0.05
 #' InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' params = c(InitFishMort_logit, log(InitNatMort), log(c(InitL50, InitDelta, InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
 #' FittedRes$ParamEst
 #' # plot M prior vs posterior
@@ -3306,8 +3501,9 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' res=SimLenFreqDat_DirMultDistn_EqMod(nSampEvents, nFishPerSampEvent, theta_val, midpt, ExpPropAtLen)
 #' plot(res$midpt, Res$ObsRetCatchFreqAtLen, "o")
 #' lines(res$midpt, res$simLenFreq, "o", col="blue")
-#' # Fit length-based catch curve, assuming Dirichlet multinomial distribution
+#' # Fit length and age-based catch curve, assuming Dirichlet multinomial distribution
 #' ObsRetCatchFreqAtLen = res$simLenFreq
+#' ObsDiscCatchFreqAtLen = NA
 #' nSexes = 1
 #' InitFishMort = 0.3 # specify starting parameters
 #' InitL50 = 320
@@ -3319,10 +3515,12 @@ AgeAndLengthBasedCatchCurvesCalcs <- function (params, DistnType, lbnd, ubnd, mi
 #' InitTheta = 0.3 # specify starting parameters
 #' InitTheta_logit = log(InitTheta/(1-InitTheta)) # logit transform
 #' params = c(InitFishMort_logit, log(c(InitL50, InitDelta, InitLinf, InitvbK, InitCVSizeAtAge)), InitTheta_logit)
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
 #' @export
-GetAgeAndLengthBasedCatchCurveResults <- function (params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+GetAgeAndLengthBasedCatchCurveResults <- function (params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                                   ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                                    lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
 {
 
@@ -3418,12 +3616,21 @@ GetAgeAndLengthBasedCatchCurveResults <- function (params, RefnceAges, MLL, Dist
                    RetCatchAtIntAge = res$RetCatchAtIntAge,
                    RetCatchAtIntAge_Fem = res$RetCatchAtIntAge_Fem,
                    RetCatchAtIntAge_Mal = res$RetCatchAtIntAge_Mal,
+                   DiscCatchAtIntAge = res$DiscCatchAtIntAge,
+                   DiscCatchAtIntAge_Fem = res$DiscCatchAtIntAge_Fem,
+                   DiscCatchAtIntAge_Mal = res$DiscCatchAtIntAge_Mal,
                    ExpRetCatchPropAtIntAge = res$ExpRetCatchPropAtIntAge,
                    ExpRetCatchPropAtIntAge_Fem = res$ExpRetCatchPropAtIntAge_Fem,
                    ExpRetCatchPropAtIntAge_Mal = res$ExpRetCatchPropAtIntAge_Mal,
+                   ExpDiscCatchPropAtIntAge = res$ExpDiscCatchPropAtIntAge,
+                   ExpDiscCatchPropAtIntAge_Fem = res$ExpDiscCatchPropAtIntAge_Fem,
+                   ExpDiscCatchPropAtIntAge_Mal = res$ExpDiscCatchPropAtIntAge_Mal,
                    ExpRetCatchPropLengthGivenIntAge = res$ExpRetCatchPropLengthGivenIntAge,
                    ExpRetCatchPropLengthGivenIntAge_Fem = res$ExpRetCatchPropLengthGivenIntAge_Fem,
                    ExpRetCatchPropLengthGivenIntAge_Mal = res$ExpRetCatchPropLengthGivenIntAge_Mal,
+                   ExpDiscCatchPropLengthGivenIntAge = res$ExpDiscCatchPropLengthGivenIntAge,
+                   ExpDiscCatchPropLengthGivenIntAge_Fem = res$ExpDiscCatchPropLengthGivenIntAge_Fem,
+                   ExpDiscCatchPropLengthGivenIntAge_Mal = res$ExpDiscCatchPropLengthGivenIntAge_Mal,
                    L50_Pen = res$L50_Pen,
                    L95_Pen = res$L95_Pen,
                    Linf_Pen = res$Linf_Pen,
@@ -3616,8 +3823,8 @@ GetParamRes_AgeAndLengthBasedCatchCurve <- function (NatMortType, DistnType, Gro
     }
     if (SelectivityType == 3 & GrowthModelType == 1) { # logistic selectivity, single sex growth
       EstL50_1 = ci_exp(params[2], ses[2])
-      EstL50_2 = ci_exp(params[3], ses[3])
-      EstDelta_1 = ci_exp(params[4], ses[4])
+      EstDelta_1 = ci_exp(params[3], ses[3])
+      EstL50_2 = ci_exp(params[4], ses[4])
       EstDelta_2 = ci_exp(params[5], ses[5])
       EstLinf = ci_exp(params[6], ses[6])
       Estk = ci_exp(params[7], ses[7])
@@ -3793,8 +4000,8 @@ GetParamRes_AgeAndLengthBasedCatchCurve <- function (NatMortType, DistnType, Gro
 
     if (SelectivityType == 3 & GrowthModelType == 2) { # logistic selectivity + retention, separate sex growth
       EstL50_1 = ci_exp(params[2], ses[2])
-      EstL50_2 = ci_exp(params[3], ses[3])
-      EstDelta_1 = ci_exp(params[4], ses[4])
+      EstDelta_1 = ci_exp(params[3], ses[3])
+      EstL50_2 = ci_exp(params[4], ses[4])
       EstDelta_2 = ci_exp(params[5], ses[5])
       EstLinf_F = ci_exp(params[6], ses[6])
       EstLinf_M = ci_exp(params[7], ses[7])
@@ -4043,8 +4250,8 @@ GetParamRes_AgeAndLengthBasedCatchCurve <- function (NatMortType, DistnType, Gro
     }
     if (SelectivityType == 3 & GrowthModelType == 2) { # logistic selectivity + retention, separate sex growth
       EstL50_1 = ci_exp(params[3], ses[3])
-      EstL50_2 = ci_exp(params[4], ses[4])
-      EstDelta_1 = ci_exp(params[5], ses[5])
+      EstDelta_1 = ci_exp(params[4], ses[4])
+      EstL50_2 = ci_exp(params[5], ses[5])
       EstDelta_2 = ci_exp(params[6], ses[6])
       EstLinf_F = ci_exp(params[7], ses[7])
       EstLinf_M = ci_exp(params[8], ses[8])
@@ -4233,36 +4440,36 @@ ConvertObsDataFromDecAgesToIntegerAges <- function(TimeStep, MaxAge, nLenCl, Obs
   return(ObsRetCatchFreqAtLengthAndIntAge)
 }
 
-#' Calculate expected retained catch proportions in length classes, within integer age classes
+#' Calculate expected catch proportions in length classes, within integer age classes
 #'
-#' Calculate expected retained catch proportions in length classes, within integer age classes, used in age and
+#' Calculate expected catch proportions in length classes, within integer age classes, used in age and
 #' length based catch curve analyses
 #'
 #' @keywords internal
 #'
 #' @param MinAge minimum age
 #' @param MaxAge maximum age considered by model
-#' @param RetCatchAtIntAge expected retained catches at integer age classes
-#' @param RetCatchAtIntAgeLen expected retained catches at integer age classes and length classes
+#' @param RetCatchAtIntAge expected catches at integer age classes
+#' @param RetCatchAtIntAgeLen expected catches at integer age classes and length classes
 #'
-#' @return ExpRetCatchPropLengthGivenIntAge
-CalcExpRetCatchPropLengthGivenIntAge <- function(MinAge, MaxAge, midpt, RetCatchAtIntAge, RetCatchAtIntAgeLen) {
+#' @return ExpCatchPropLengthGivenIntAge
+CalcExpCatchPropLengthGivenIntAge <- function(MinAge, MaxAge, midpt, CatchAtIntAge, CatchAtIntAgeLen) {
 
   nAgeCl = length(MinAge:MaxAge)
   nLenCl = length(midpt)
-  ExpRetCatchPropLengthGivenIntAge <- data.frame(matrix(0, nrow = nAgeCl, ncol = nLenCl))
-  colnames(ExpRetCatchPropLengthGivenIntAge) <- midpt
-  ExpRetCatchPropLengthGivenIntAge = as.matrix(ExpRetCatchPropLengthGivenIntAge)
+  ExpCatchPropLengthGivenIntAge <- data.frame(matrix(0, nrow = nAgeCl, ncol = nLenCl))
+  colnames(ExpCatchPropLengthGivenIntAge) <- midpt
+  ExpCatchPropLengthGivenIntAge = as.matrix(ExpCatchPropLengthGivenIntAge)
 
   for (t in 1:nAgeCl) {
-    if (RetCatchAtIntAge[t]==0) {
-      ExpRetCatchPropLengthGivenIntAge[t,] = 0
+    if (CatchAtIntAge[t]==0) {
+      ExpCatchPropLengthGivenIntAge[t,] = 0
     } else {
-      ExpRetCatchPropLengthGivenIntAge[t,] = RetCatchAtIntAgeLen[t,] / RetCatchAtIntAge[t]
+      ExpCatchPropLengthGivenIntAge[t,] = CatchAtIntAgeLen[t,] / CatchAtIntAge[t]
     }
   }
 
-  return(ExpRetCatchPropLengthGivenIntAge)
+  return(ExpCatchPropLengthGivenIntAge)
 }
 
 
@@ -9795,8 +10002,10 @@ PlotLengthBasedCatchCurve_Mortality <- function(params, DistnType, MLL, Selectiv
 #' @param nSexes 1 or 2 (for estimating growth parameters)
 #' @param GrowthCurveType 1=von Bertalanffy, 2=Schnute
 #' @param SelectivityType 1=selectivity inputted as vector, 2=logistic selectivity params,  3=logistic selectivity + retention params
-#' @param ObsRetCatchFreqAtLen observed frequencies in length classes
-#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes
+#' @param ObsRetCatchFreqAtLen observed frequencies in length classes (retained catch)
+#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes (retained catch)
+#' @param ObsDiscCatchFreqAtLen observed frequencies in length classes (discard catch)
+#' @param ObsDiscCatchFreqAtLengthAndAge observed frequencies in length and age classes (discard catch)
 #' @param lbnd lower bounds of length classes
 #' @param ubnd upper bounds of length classes
 #' @param midpt mid points of length classes
@@ -9867,6 +10076,8 @@ PlotLengthBasedCatchCurve_Mortality <- function(params, DistnType, MLL, Selectiv
 #' # get data - 1 sex (or combined sexes)
 #' ObsRetCatchFreqAtLen = as.vector(Res$ObsRetCatchFreqAtLen) # 1 sex
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #' # # get data - 2 sexes
 #' # ObsRetCatchFreqAtLen <- data.frame(matrix(nrow = 2, ncol = length(midpt))) # 2 sex
 #' # colnames(ObsRetCatchFreqAtLen) <- midpt
@@ -9875,6 +10086,8 @@ PlotLengthBasedCatchCurve_Mortality <- function(params, DistnType, MLL, Selectiv
 #' # ObsRetCatchFreqAtLengthAndAge = array(c(unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem), unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Mal)),
 #' #                                       c(nTimeSteps, length(midpt), 2), dimnames=list(rownames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem),
 #' #                                                                                      colnames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem)))
+#' # ObsDiscCatchFreqAtLen = NA
+#' # ObsDiscCatchFreqAtLengthAndAge = NA
 #' # get params - 1 sex
 #' nSexes = 1
 #' InitFishMort = 0.3 # specify starting parameters
@@ -9894,7 +10107,8 @@ PlotLengthBasedCatchCurve_Mortality <- function(params, DistnType, MLL, Selectiv
 #' # InitCVSizeAtAge = 0.05
 #' # InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' # params = c(InitFishMort_logit, log(c(InitL50, InitDelta, InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
 #' # Example with specified selectivity vector
 #' # Simulate data
@@ -9919,6 +10133,8 @@ PlotLengthBasedCatchCurve_Mortality <- function(params, DistnType, MLL, Selectiv
 #' # get data - 1 sex (or combined sexes)
 #' ObsRetCatchFreqAtLen = as.vector(Res$ObsRetCatchFreqAtLen) # 1 sex
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #' # get params - 1 sex
 #' nSexes = 1
 #' InitFishMort = 0.3 # specify starting parameters
@@ -9927,13 +10143,17 @@ PlotLengthBasedCatchCurve_Mortality <- function(params, DistnType, MLL, Selectiv
 #' InitCVSizeAtAge = 0.05
 #' InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' params = c(InitFishMort_logit, log(c(InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
+#'
 #'PlotAgeLengthCatchCurve_MargLength(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
-#'                                   lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, MainLabel=NA,
-#'                                   xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=0.10, yint=0.02, PlotCLs=TRUE, FittedRes, nReps=200)
+#'                                   ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge, lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType,
+#'                                   NatMort, NatMort_sd, TimeStep, MainLabel=NA, xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=0.10, yint=0.02, PlotCLs=TRUE,
+#'                                   FittedRes, nReps=200)
 #' @export
-PlotAgeLengthCatchCurve_MargLength <- function(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+PlotAgeLengthCatchCurve_MargLength <- function(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                               ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                                lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, MainLabel,
                                                xaxis_lab, yaxis_lab, xmax, xint, ymax, yint, PlotCLs, FittedRes, nReps) {
 
@@ -9942,28 +10162,39 @@ PlotAgeLengthCatchCurve_MargLength <- function(params, RefnceAges, MLL, DistnTyp
     res =  FittedRes
   } else {
 
-    res=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+    res=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                              ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                               lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
   }
   names(res$ModelDiag)
   params = res$ModelDiag$params
   vcov.params = res$ModelDiag$vcov.Params
-  ExpCatchAtLen = res$ExpCatchAtLen
 
   if (is.vector(ObsRetCatchFreqAtLen)) {
-    ObsRelCatchAtLen = ObsRetCatchFreqAtLen/sum(ObsRetCatchFreqAtLen)
+    ObsRelRetCatchAtLen = ObsRetCatchFreqAtLen/sum(ObsRetCatchFreqAtLen)
   } else {
-    ObsRelCatchAtLen = data.frame(matrix(nrow = 2, ncol = length(midpt)))
-    colnames(ObsRelCatchAtLen) = midpt
-    ObsRelCatchAtLen[1,] = ObsRetCatchFreqAtLen[1,]/(sum(ObsRetCatchFreqAtLen[1,])+sum(ObsRetCatchFreqAtLen[2,]))
-    ObsRelCatchAtLen[2,] = ObsRetCatchFreqAtLen[2,]/(sum(ObsRetCatchFreqAtLen[1,])+sum(ObsRetCatchFreqAtLen[2,]))
+    ObsRelRetCatchAtLen = data.frame(matrix(nrow = 2, ncol = length(midpt)))
+    colnames(ObsRelRetCatchAtLen) = midpt
+    ObsRelRetCatchAtLen[1,] = ObsRetCatchFreqAtLen[1,]/(sum(ObsRetCatchFreqAtLen[1,])+sum(ObsRetCatchFreqAtLen[2,]))
+    ObsRelRetCatchAtLen[2,] = ObsRetCatchFreqAtLen[2,]/(sum(ObsRetCatchFreqAtLen[1,])+sum(ObsRetCatchFreqAtLen[2,]))
+
+    if (SelectivityType == 3) { # gear sel plus retention
+      if (is.vector(ObsDiscCatchFreqAtLen)) {
+      ObsRelDiscCatchAtLen = ObsDiscCatchFreqAtLen/sum(ObsDiscCatchFreqAtLen)
+    } else {
+      ObsRelDiscCatchAtLen = data.frame(matrix(nrow = 2, ncol = length(midpt)))
+      colnames(ObsRelDiscCatchAtLen) = midpt
+      ObsRelDiscCatchAtLen[1,] = ObsDiscCatchFreqAtLen[1,]/(sum(ObsDiscCatchFreqAtLen[1,])+sum(ObsDiscCatchFreqAtLen[2,]))
+      ObsRelDiscCatchAtLen[2,] = ObsDiscCatchFreqAtLen[2,]/(sum(ObsDiscCatchFreqAtLen[1,])+sum(ObsDiscCatchFreqAtLen[2,]))
+    }
+    }
   }
 
   set.seed(123)
   sims = data.frame(MASS::mvrnorm(n = nReps, params, vcov.params))
-  EstPropAtLen.sim = data.frame(matrix(nrow = nReps, ncol = length(midpt)))
-  EstPropAtLen.sim_Fem = EstPropAtLen.sim
-  EstPropAtLen.sim_Mal = EstPropAtLen.sim
+  EmptyFrame = data.frame(matrix(nrow = nReps, ncol = length(midpt)))
+  EstRetPropAtLen.sim = EmptyFrame; EstRetPropAtLen.sim_Fem = EmptyFrame; EstRetPropAtLen.sim_Mal = EmptyFrame
+  EstDiscPropAtLen.sim = EmptyFrame; EstDiscPropAtLen.sim_Fem = EmptyFrame; EstDiscPropAtLen.sim_Mal = EmptyFrame
   GrowthParams = NA
 
   for (j in 1:nReps) {
@@ -9975,89 +10206,157 @@ PlotAgeLengthCatchCurve_MargLength <- function(params, RefnceAges, MLL, DistnTyp
     Res=AgeAndLengthBasedCatchCurvesCalcs(params, DistnType, lbnd, ubnd, midpt, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep,
                                           GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge, CatchCurveType,
                                           MLL, SelectivityType, SelectivityAtLen, RetenAtLen, DiscMort)
-    EstPropAtLen.sim[j,] = unlist(Res$ExpRetCatchPropInLenClass)
-    EstPropAtLen.sim_Fem[j,] = unlist(Res$ExpRetCatchPropInLenClass_Fem)
-    EstPropAtLen.sim_Mal[j,] = unlist(Res$ExpRetCatchPropInLenClass_Mal)
+    EstRetPropAtLen.sim[j,] = unlist(Res$ExpRetCatchPropInLenClass)
+    EstRetPropAtLen.sim_Fem[j,] = unlist(Res$ExpRetCatchPropInLenClass_Fem)
+    EstRetPropAtLen.sim_Mal[j,] = unlist(Res$ExpRetCatchPropInLenClass_Mal)
+    if (SelectivityType == 3) {
+      EstDiscPropAtLen.sim[j,] = unlist(Res$ExpDiscCatchPropInLenClass)
+      EstDiscPropAtLen.sim_Fem[j,] = unlist(Res$ExpDiscCatchPropInLenClass_Fem)
+      EstDiscPropAtLen.sim_Mal[j,] = unlist(Res$ExpDiscCatchPropInLenClass_Mal)
+    }
     cat("j",j,'\n')
   }
 
   # combined sexes
   if (is.vector(ObsRetCatchFreqAtLen)) {
-    EstProp.sim = apply(EstPropAtLen.sim, 2, median)
-    EstProp.sim_low = apply(EstPropAtLen.sim, 2, quantile, probs = 0.025)
-    EstProp.sim_up = apply(EstPropAtLen.sim, 2, quantile, probs = 0.975)
-  } else {
-    EstPropF.sim = apply(EstPropAtLen.sim_Fem, 2, median)
-    EstPropF.sim_low = apply(EstPropAtLen.sim_Fem, 2, quantile, probs = 0.025)
-    EstPropF.sim_up = apply(EstPropAtLen.sim_Fem, 2, quantile, probs = 0.975)
-    # separate sexes - males
-    EstPropM.sim = apply(EstPropAtLen.sim_Mal, 2, median)
-    EstPropM.sim_low = apply(EstPropAtLen.sim_Mal, 2, quantile, probs = 0.025)
-    EstPropM.sim_up = apply(EstPropAtLen.sim_Mal, 2, quantile, probs = 0.975)
+    EstRetProp.sim = apply(EstRetPropAtLen.sim, 2, median)
+    EstRetProp.sim_low = apply(EstRetPropAtLen.sim, 2, quantile, probs = 0.025)
+    EstRetProp.sim_up = apply(EstRetPropAtLen.sim, 2, quantile, probs = 0.975)
+    if (SelectivityType == 3) {
+      EstDiscProp.sim = apply(EstRetPropAtLen.sim, 2, median)
+      EstDiscProp.sim_low = apply(EstRetPropAtLen.sim, 2, quantile, probs = 0.025)
+      EstDiscProp.sim_up = apply(EstRetPropAtLen.sim, 2, quantile, probs = 0.975)
+    }
+  } else {  # separate sexes
+    EstRetPropF.sim = apply(EstRetPropAtLen.sim_Fem, 2, median)
+    EstRetPropF.sim_low = apply(EstRetPropAtLen.sim_Fem, 2, quantile, probs = 0.025)
+    EstRetPropF.sim_up = apply(EstRetPropAtLen.sim_Fem, 2, quantile, probs = 0.975)
+    EstRetPropM.sim = apply(EstRetPropAtLen.sim_Mal, 2, median)
+    EstRetPropM.sim_low = apply(EstRetPropAtLen.sim_Mal, 2, quantile, probs = 0.025)
+    EstRetPropM.sim_up = apply(EstRetPropAtLen.sim_Mal, 2, quantile, probs = 0.975)
+    if (SelectivityType == 3) {
+      EstDiscPropF.sim = apply(EstDiscPropAtLen.sim_Fem, 2, median)
+      EstDiscPropF.sim_low = apply(EstDiscPropAtLen.sim_Fem, 2, quantile, probs = 0.025)
+      EstDiscPropF.sim_up = apply(EstDiscPropAtLen.sim_Fem, 2, quantile, probs = 0.975)
+      EstDiscPropM.sim = apply(EstDiscPropAtLen.sim_Mal, 2, median)
+      EstDiscPropM.sim_low = apply(EstDiscPropAtLen.sim_Mal, 2, quantile, probs = 0.025)
+      EstDiscPropM.sim_up = apply(EstDiscPropAtLen.sim_Mal, 2, quantile, probs = 0.975)
+    }
   }
 
   if (is.na(xaxis_lab)) xaxis_lab = "Length (mm)"
   xlims = Get_xaxis_scale(ubnd)
   if (is.na(xmax)) xmax = xlims$xmax
   if (is.na(xint)) xint = xlims$xint
-  ylims = Get_yaxis_scale(ObsRelCatchAtLen)
+
+  if (SelectivityType == 3) {
+    maxval = max(max(ObsRelDiscCatchAtLen),max(ObsRelRetCatchAtLen))
+  } else {
+    maxval = max(ObsRelRetCatchAtLen)
+  }
+  ylims = Get_yaxis_scale(maxval)
   if (is.na(ymax)) ymax = ylims$ymax
   if (is.na(yint)) yint = ylims$yint
 
   # combined sexes
   if (is.vector(ObsRetCatchFreqAtLen)) {
     if (is.na(yaxis_lab)) yaxis_lab = "Proportion"
-    plot(midpt, ObsRelCatchAtLen, "p", main=MainLabel, cex.main=1.2, pch=16, cex=0.8,
+    plot(midpt, ObsRelRetCatchAtLen, "p", main=MainLabel, cex.main=1.2, pch=16, cex=0.8,
          xaxt = "n", yaxt = "n", xlab=list(xaxis_lab,cex=1.2),ylab=list(yaxis_lab,cex=1.2), frame=F, xlim=c(0,xmax), ylim=c(0,ymax))
-    points(midpt, ObsRelCatchAtLen, col="black", pch=16, cex=0.8)
+    points(midpt, ObsRelRetCatchAtLen, col="black", pch=16, cex=0.8)
+    if (SelectivityType==3) points(midpt, ObsRelDiscCatchAtLen, col="darkgrey", pch=16, cex=0.8)
+
     if (PlotCLs == TRUE) {
-      sm1 = spline(Res$midpt, EstProp.sim_low, n=100, method="natural")
-      sm2 = spline(Res$midpt, EstProp.sim_up, n=100, method="natural")
+      sm1 = spline(Res$midpt, EstRetProp.sim_low, n=100, method="natural")
+      sm2 = spline(Res$midpt, EstRetProp.sim_up, n=100, method="natural")
       x = c(sm1$x, rev(sm2$x)) # using shading for 95% CLs
       y = c(sm1$y, rev(sm2$y))
       polygon(x,y,col="pink",border=NA)
+      if (SelectivityType==3) {
+        sm1 = spline(Res$midpt, EstDiscProp.sim_low, n=100, method="natural")
+        sm2 = spline(Res$midpt, EstDiscProp.sim_up, n=100, method="natural")
+        x = c(sm1$x, rev(sm2$x)) # using shading for 95% CLs
+        y = c(sm1$y, rev(sm2$y))
+        polygon(x,y,col="lightgoldenrod",border=NA)
+      }
     }
-    points(midpt, ObsRelCatchAtLen, col="black", pch=16, cex=0.8)
-    points(midpt, EstProp.sim, col="red", pch=1, cex=0.8)
+    points(midpt, ObsRelRetCatchAtLen, col="black", pch=16, cex=0.8)
+    if (SelectivityType==3) points(midpt, ObsRelDiscCatchAtLen, col="darkgrey", pch=16, cex=0.8)
+    lines(midpt, EstRetProp.sim, col="red", pch=1, cex=0.8)
+    if (SelectivityType==3) lines(midpt, EstDiscProp.sim, col="darkorange", pch=1, cex=0.8)
     AddAxesAndTickLabelsToPlot(xmin=NA, xmax, xint, ymin=NA, ymax, yint, cexval=NA, cexaxisval=NA, lwdval=NA, lineval=NA, lasval=NA)
+    if (SelectivityType==3) {
+      legend("topright", legend=c("Obs Ret","Exp Ret","Obs Disc","Exp Disc"), lty="solid",col=c("black","red","darkgrey","darkorange"),
+             bty='n', cex=0.8 ,pch=c(16,-1,16,-1), lwd=c(-1,1,-1,1), y.intersp=1.0)
+    }
+
   } else {
+
     if (is.na(yaxis_lab)) {
       yaxis_lab1 = "Proportion - Females"
     } else {
       yaxis_lab1 = yaxis_lab
     }
-
-    plot(midpt, ObsRelCatchAtLen[1,], "p", main=MainLabel, cex.main=1.2, pch=16, cex=0.8,
+    plot(midpt, ObsRelRetCatchAtLen[1,], "p", main=MainLabel, cex.main=1.2, pch=16, cex=0.8,
          xaxt = "n", yaxt = "n", xlab=list(xaxis_lab,cex=1.2),ylab=list(yaxis_lab1,cex=1.2), frame=F, xlim=c(0,xmax), ylim=c(0,ymax))
-    points(midpt, ObsRelCatchAtLen[1,], col="black", pch=16, cex=0.8)
+    points(midpt, ObsRelRetCatchAtLen[1,], col="black", pch=16, cex=0.8)
+    if (SelectivityType==3) points(midpt, ObsRelDiscCatchAtLen[1,], col="darkgrey", pch=16, cex=0.8)
     if (PlotCLs == TRUE) {
-      sm1 = spline(Res$midpt, EstPropF.sim_low, n=100, method="natural")
-      sm2 = spline(Res$midpt, EstPropF.sim_up, n=100, method="natural")
+      sm1 = spline(Res$midpt, EstRetPropF.sim_low, n=100, method="natural")
+      sm2 = spline(Res$midpt, EstRetPropF.sim_up, n=100, method="natural")
       x = c(sm1$x, rev(sm2$x)) # using shading for 95% CLs
       y = c(sm1$y, rev(sm2$y))
       polygon(x,y,col="pink",border=NA)
+      if (SelectivityType==3) {
+        sm1 = spline(Res$midpt, EstDiscPropF.sim_low, n=100, method="natural")
+        sm2 = spline(Res$midpt, EstDiscPropF.sim_up, n=100, method="natural")
+        x = c(sm1$x, rev(sm2$x)) # using shading for 95% CLs
+        y = c(sm1$y, rev(sm2$y))
+        polygon(x,y,col="lightgoldenrod",border=NA)
+      }
     }
-    points(midpt, ObsRelCatchAtLen[1,], col="black", pch=16, cex=0.8)
-    points(midpt, EstPropF.sim, col="red", pch=1, cex=0.8)
+    points(midpt, ObsRelRetCatchAtLen[1,], col="black", pch=16, cex=0.8)
+    if (SelectivityType==3) points(midpt, ObsRelDiscCatchAtLen[1,], col="darkgrey", pch=16, cex=0.8)
+    lines(midpt, EstRetPropF.sim, col="red", pch=1, cex=0.8)
+    if (SelectivityType==3) lines(midpt, EstDiscPropF.sim, col="darkorange", pch=1, cex=0.8)
     AddAxesAndTickLabelsToPlot(xmin=NA, xmax, xint, ymin=NA, ymax, yint, cexval=NA, cexaxisval=NA, lwdval=NA, lineval=NA, lasval=NA)
+    if (SelectivityType==3) {
+      legend("topright", legend=c("Females Obs Ret","Females Exp Ret","Females Obs Disc","Females Exp Disc"), lty="solid",col=c("black","red","darkgrey","darkorange"),
+             bty='n', cex=0.8 ,pch=c(16,-1,16,-1), lwd=c(-1,1,-1,1), y.intersp=1.0)
+    }
+
     if (is.na(yaxis_lab)) {
       yaxis_lab2 = "Proportion - Males"
     } else {
       yaxis_lab2 = yaxis_lab
     }
-    plot(midpt, ObsRelCatchAtLen[2,], "p", main=MainLabel, cex.main=1.2, pch=16, cex=0.8,
+    plot(midpt, ObsRelRetCatchAtLen[2,], "p", main=MainLabel, cex.main=1.2, pch=16, cex=0.8,
          xaxt = "n", yaxt = "n", xlab=list(xaxis_lab,cex=1.2),ylab=list(yaxis_lab2,cex=1.2), frame=F, xlim=c(0,xmax), ylim=c(0,ymax))
-    points(midpt, ObsRelCatchAtLen[2,], col="black", pch=16, cex=0.8)
+    points(midpt, ObsRelRetCatchAtLen[2,], col="black", pch=16, cex=0.8)
+    if (SelectivityType==3) points(midpt, ObsRelDiscCatchAtLen[2,], col="darkgrey", pch=16, cex=0.8)
     if (PlotCLs == TRUE) {
-      sm1 = spline(Res$midpt, EstPropM.sim_low, n=100, method="natural")
-      sm2 = spline(Res$midpt, EstPropM.sim_up, n=100, method="natural")
+      sm1 = spline(Res$midpt, EstRetPropM.sim_low, n=100, method="natural")
+      sm2 = spline(Res$midpt, EstRetPropM.sim_up, n=100, method="natural")
       x = c(sm1$x, rev(sm2$x)) # using shading for 95% CLs
       y = c(sm1$y, rev(sm2$y))
-      polygon(x,y,col="light blue",border=NA)
+      polygon(x,y,col="lightblue",border=NA)
+      if (SelectivityType==3) {
+        sm1 = spline(Res$midpt, EstDiscPropM.sim_low, n=100, method="natural")
+        sm2 = spline(Res$midpt, EstDiscPropM.sim_up, n=100, method="natural")
+        x = c(sm1$x, rev(sm2$x)) # using shading for 95% CLs
+        y = c(sm1$y, rev(sm2$y))
+        polygon(x,y,col="plum",border=NA)
+      }
     }
-    points(midpt, ObsRelCatchAtLen[2,], col="black", pch=16, cex=0.8)
-    points(midpt, EstPropM.sim, col="blue", pch=1, cex=0.8)
+    points(midpt, ObsRelRetCatchAtLen[2,], col="black", pch=16, cex=0.8)
+    if (SelectivityType==3) points(midpt, ObsRelDiscCatchAtLen[2,], col="darkgrey", pch=16, cex=0.8)
+    lines(midpt, EstRetPropM.sim, col="blue", pch=1, cex=0.8)
+    if (SelectivityType==3) lines(midpt, EstDiscPropM.sim, col="darkmagenta", pch=1, cex=0.8)
     AddAxesAndTickLabelsToPlot(xmin=NA, xmax, xint, ymin=NA, ymax, yint, cexval=NA, cexaxisval=NA, lwdval=NA, lineval=NA, lasval=NA)
+    if (SelectivityType==3) {
+      legend("topright", legend=c("Males Obs Ret","Males Exp Ret","Males Obs Disc","Males Exp Disc"), lty="solid",col=c("black","blue","darkgrey","darkmagenta"),
+             bty='n', cex=0.8,pch=c(16,-1,16,-1), lwd=c(-1,1,-1,1), y.intersp=1.0)
+    }
   }
 }
 
@@ -10073,68 +10372,123 @@ PlotAgeLengthCatchCurve_MargLength <- function(params, RefnceAges, MLL, DistnTyp
 #' @param nLenCl minimum frequency to include
 #' @param midpt lower bounds of length classes
 #' @param ObsRetCatchFreqAtLen upper bounds of length classes
+#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes (retained catch)
+#' @param ObsDiscCatchFreqAtLen observed frequencies in length classes (discard catch)
+#' @param ObsDiscCatchFreqAtLengthAndAge observed frequencies in length and age classes (discard catch)
 #'
-#' @return ObsAge, ObsAge_F, ObsAge_M, ObsLenClRetCatchMidPt, ObsLenClRetCatchMidPt_F, ObsLenClRetCatchMidPt_M
+#' @return ObsRetAge, ObsRetAge_F, ObsRetAge_M, ObsLenClRetCatchMidPt, ObsLenClRetCatchMidPt_F, ObsLenClRetCatchMidPt_M,
+#'         ObsDiscAge, ObsDiscAge_F, ObsDiscAge_M, ObsLenClDiscCatchMidPt, ObsLenClDiscCatchMidPt_F, ObsLenClDiscCatchMidPt_M
 #'
-GetAgeLenVectors_AgeLengthCatchCurve_Growth <- function(nTimeSteps, TimeStep, nLenCl, midpt, ObsRetCatchFreqAtLen) {
+GetAgeLenVectors_AgeLengthCatchCurve_Growth <- function(nTimeSteps, TimeStep, nLenCl, midpt, SelectivityType, ObsRetCatchFreqAtLen,
+                                                        ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge) {
 
 
   # generate data for individual fish (age classes and mid points of length classes)
   if (is.vector(ObsRetCatchFreqAtLen)) {
-    SampleSize = sum(ObsRetCatchFreqAtLen)
-    ObsAge = rep(NA, SampleSize); ObsAge_F = NA; ObsAge_M = NA
-    ObsLenClRetCatchMidPt = rep(NA, SampleSize)
-    ObsLenClRetCatchMidPt_F = NA; ObsLenClRetCatchMidPt_M = NA
+    SampleSizeRet = sum(ObsRetCatchFreqAtLen)
+    ObsRetAge = rep(NA, SampleSizeRet); ObsLenClRetCatchMidPt = rep(NA, SampleSizeRet)
+    ObsRetAge_F = NA; ObsRetAge_M = NA; ObsDiscAge_F = NA; ObsDiscAge_M = NA
+    ObsLenClRetCatchMidPt_F = NA; ObsLenClRetCatchMidPt_M = NA; ObsLenClDiscCatchMidPt_F = NA; ObsLenClDiscCatchMidPt_M = NA
+    SampleSizeDisc = NA; ObsDiscAge = NA; ObsLenClDiscCatchMidPt = NA
+    if (SelectivityType == 3) { # estimating gear sel and ret
+      SampleSizeDisc = sum(ObsDiscCatchFreqAtLen)
+      ObsDiscAge = rep(NA, SampleSizeDisc); ObsLenClDiscCatchMidPt = rep(NA, SampleSizeDisc)
+    }
 
   } else {
-    SampleSize_F = sum(ObsRetCatchFreqAtLen[1,])
-    SampleSize_M = sum(ObsRetCatchFreqAtLen[2,])
-    ObsAge = NA
-    ObsAge_F = rep(NA, SampleSize_F)
-    ObsAge_M = rep(NA, SampleSize_M)
-    ObsLenClRetCatchMidPt = NA
-    ObsLenClRetCatchMidPt_F = rep(NA, SampleSize_F)
-    ObsLenClRetCatchMidPt_M = rep(NA, SampleSize_M)
+
+    SampleSizeRet_F = sum(ObsRetCatchFreqAtLen[1,]); SampleSizeRet_M = sum(ObsRetCatchFreqAtLen[2,])
+    ObsRetAge_F = rep(NA, SampleSizeRet_F); ObsRetAge_M = rep(NA, SampleSizeRet_M)
+    ObsLenClRetCatchMidPt_F = rep(NA, SampleSizeRet_F); ObsLenClRetCatchMidPt_M = rep(NA, SampleSizeRet_M)
+    ObsRetAge = NA; ObsLenClRetCatchMidPt = NA; ObsDiscAge = NA; ObsLenClDiscCatchMidPt = NA
+    ObsDiscAge = NA; ObsLenClDiscCatchMidPt = NA; ObsDiscAge = NA; ObsLenClDiscCatchMidPt = NA
+    SampleSizeDisc_F = NA; SampleSizeDisc_M = NA; ObsDiscAge_F = NA; ObsDiscAge_M = NA
+    ObsLenClDiscCatchMidPt_F = NA; ObsLenClDiscCatchMidPt_M = NA
+    if (SelectivityType == 3) { # estimating gear sel and ret
+      SampleSizeDisc_F = sum(ObsDiscCatchFreqAtLen[1,]); SampleSizeDisc_M = sum(ObsDiscCatchFreqAtLen[2,])
+      ObsDiscAge_F = rep(NA, SampleSizeDisc_F); ObsDiscAge_M = rep(NA, SampleSizeDisc_M)
+      ObsLenClDiscCatchMidPt_F = rep(NA, SampleSizeDisc_F); ObsLenClDiscCatchMidPt_M = rep(NA, SampleSizeDisc_M)
+    }
   }
 
   strt=1; fnsh=0; strtF=1; fnshF=0; strtM=1; fnshM=0
   for (i in 1:nTimeSteps) {
     for (j in 1:nLenCl) {
+
       if (is.vector(ObsRetCatchFreqAtLen)) { # single sex
         x=ObsRetCatchFreqAtLengthAndAge[i,j] # number of fish in current length and age class
         if(x>0) {
           fnsh=strt+x-1
-          ObsAge[strt:fnsh]=i*TimeStep
+          ObsRetAge[strt:fnsh]=i*TimeStep
           ObsLenClRetCatchMidPt[strt:fnsh]=midpt[j]
           strt=strt+x
         }
+
+        if (SelectivityType == 3) { # estimating gear sel and ret
+          x=ObsDiscCatchFreqAtLengthAndAge[i,j] # number of fish in current length and age class
+          if(x>0) {
+            fnsh=strt+x-1
+            ObsDiscAge[strt:fnsh]=i*TimeStep
+            ObsLenClDiscCatchMidPt[strt:fnsh]=midpt[j]
+            strt=strt+x
+          }
+        }
+
       } else {
         # females
         x=ObsRetCatchFreqAtLengthAndAge[i,j,1] # number of females in current length and age class
         if(x>0) {
           fnshF=strtF+x-1
-          ObsAge_F[strtF:fnshF]=i*TimeStep
+          ObsRetAge_F[strtF:fnshF]=i*TimeStep
           ObsLenClRetCatchMidPt_F[strtF:fnshF]=midpt[j]
           strtF=strtF+x
         }
+
+        if (SelectivityType == 3) { # estimating gear sel and ret
+          x=ObsDiscCatchFreqAtLengthAndAge[i,j,1] # number of females in current length and age class
+          if(x>0) {
+            fnshF=strtF+x-1
+            ObsDiscAge_F[strtF:fnshF]=i*TimeStep
+            ObsLenClDiscCatchMidPt_F[strtF:fnshF]=midpt[j]
+            strtF=strtF+x
+          }
+        }
+
         # males
         x=ObsRetCatchFreqAtLengthAndAge[i,j,2] # number of males in current length and age class
         if(x>0) {
           fnshM=strtM+x-1
-          ObsAge_M[strtM:fnshM]=i*TimeStep
+          ObsRetAge_M[strtM:fnshM]=i*TimeStep
           ObsLenClRetCatchMidPt_M[strtM:fnshM]=midpt[j]
           strtM=strtM+x
         }
-      }
-    }
-  }
 
-  results = list(ObsAge=ObsAge,
-                 ObsAge_F=ObsAge_F,
-                 ObsAge_M=ObsAge_M,
+        if (SelectivityType == 3) { # estimating gear sel and ret
+          x=ObsDiscCatchFreqAtLengthAndAge[i,j,2] # number of males in current length and age class
+          if(x>0) {
+            fnshM=strtM+x-1
+            ObsDiscAge_M[strtM:fnshM]=i*TimeStep
+            ObsLenClDiscCatchMidPt_M[strtM:fnshM]=midpt[j]
+            strtM=strtM+x
+          }
+        }
+
+      } # else
+    } # j
+  } # i
+
+  results = list(ObsRetAge=ObsRetAge,
+                 ObsRetAge_F=ObsRetAge_F,
+                 ObsRetAge_M=ObsRetAge_M,
+                 ObsDiscAge=ObsDiscAge,
+                 ObsDiscAge_F=ObsDiscAge_F,
+                 ObsDiscAge_M=ObsDiscAge_M,
                  ObsLenClRetCatchMidPt=ObsLenClRetCatchMidPt,
                  ObsLenClRetCatchMidPt_F=ObsLenClRetCatchMidPt_F,
-                 ObsLenClRetCatchMidPt_M=ObsLenClRetCatchMidPt_M)
+                 ObsLenClRetCatchMidPt_M=ObsLenClRetCatchMidPt_M,
+                 ObsLenClDiscCatchMidPt=ObsLenClDiscCatchMidPt,
+                 ObsLenClDiscCatchMidPt_F=ObsLenClDiscCatchMidPt_F,
+                 ObsLenClDiscCatchMidPt_M=ObsLenClDiscCatchMidPt_M)
 
   return(results)
 
@@ -10174,6 +10528,7 @@ GetResampLengthsAtAge_AgeLengthCatchCurve_Growth <- function(nReps, nTimeSteps, 
   if (GrowthCurveType==1) { # von Bertalanffy
     for (j in 1:nReps) {
       ParamVals = exp(unlist(sims[j,]))
+
       if (is.vector(ObsRetCatchFreqAtLen)) { # length at age data for combined sexes
         if (SelectivityType == 1) { # input vector
           if (nSexes == 1) {
@@ -10205,6 +10560,21 @@ GetResampLengthsAtAge_AgeLengthCatchCurve_Growth <- function(nReps, nTimeSteps, 
             }
           }
         }
+        if (SelectivityType == 3) { # both selectivity and retention estimated
+          if (nSexes == 1) {
+            EstLenAtAge.sim[j,] = ParamVals[6] * (1 - exp(-ParamVals[5]*(PlotAges))) # growth curve for single sex or combined sexes
+          }
+          if (nSexes == 2) { # estimating sex-specific growth parameters, with sexes unknown for observed data
+            if (length(ParamVals)==10) { # sep k
+              EstLenAtAgeF.sim[j,] = ParamVals[6] * (1 - exp(-ParamVals[8]*(PlotAges)))
+              EstLenAtAgeM.sim[j,] = ParamVals[7] * (1 - exp(-ParamVals[9]*(PlotAges)))
+            }
+            if (length(ParamVals)==8| length(ParamVals)==9) { # common k with fixed or est cv
+              EstLenAtAgeF.sim[j,] = ParamVals[6] * (1 - exp(-ParamVals[8]*(PlotAges)))
+              EstLenAtAgeM.sim[j,] = ParamVals[7] * (1 - exp(-ParamVals[8]*(PlotAges)))
+            }
+          }
+        }
 
       } else { # length at age data for separate sexes
         if (SelectivityType == 1) { # input vector
@@ -10220,11 +10590,21 @@ GetResampLengthsAtAge_AgeLengthCatchCurve_Growth <- function(nReps, nTimeSteps, 
             EstLenAtAgeF.sim[j,] = ParamVals[6] * (1 - exp(-ParamVals[8]*(PlotAges)))
             EstLenAtAgeM.sim[j,] = ParamVals[7] * (1 - exp(-ParamVals[9]*(PlotAges)))
           }
-        } # SelectivityType = 2
-      }
+        }  # SelectivityType = 2
+          if (SelectivityType == 3) { # # both selectivity and retention estimated
+            if (length(ParamVals)==10) { # sex-specific growth, selectivity for combined sexes
+              EstLenAtAgeF.sim[j,] = ParamVals[6] * (1 - exp(-ParamVals[8]*(PlotAges)))
+              EstLenAtAgeM.sim[j,] = ParamVals[7] * (1 - exp(-ParamVals[9]*(PlotAges)))
+            }
+            if (length(ParamVals)==12) { # sex-specific growth, selectivity for separate sexes
+              EstLenAtAgeF.sim[j,] = ParamVals[8] * (1 - exp(-ParamVals[10]*(PlotAges)))
+              EstLenAtAgeM.sim[j,] = ParamVals[9] * (1 - exp(-ParamVals[11]*(PlotAges)))
+            }
+        } # SelectivityType = 3
       cat("j",j,'\n')
     }
-  }
+   } # j
+  } # von Bertalanffy
 
   if (GrowthCurveType==2) { # Schnute
     for (j in 1:nReps) {
@@ -10325,8 +10705,10 @@ GetResampLengthsAtAge_AgeLengthCatchCurve_Growth <- function(nReps, nTimeSteps, 
 #' @param nSexes 1 or 2 (for estimating growth parameters)
 #' @param GrowthCurveType 1=von Bertalanffy, 2=Schnute
 #' @param SelectivityType 1=selectivity inputted as vector, 2=logistic selectivity params,  3=logistic selectivity + retention params
-#' @param ObsRetCatchFreqAtLen observed frequencies in length classes
-#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes
+#' @param ObsRetCatchFreqAtLen observed frequencies in length classes (retained catch)
+#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes (retained catch)
+#' @param ObsDiscCatchFreqAtLen observed frequencies in length classes (discard catch)
+#' @param ObsDiscCatchFreqAtLengthAndAge observed frequencies in length and age classes (discard catch)
 #' @param lbnd lower bounds of length classes
 #' @param ubnd upper bounds of length classes
 #' @param midpt mid points of length classes
@@ -10398,6 +10780,8 @@ GetResampLengthsAtAge_AgeLengthCatchCurve_Growth <- function(nReps, nTimeSteps, 
 #' # get data - 1 sex (or combined sexes)
 #' ObsRetCatchFreqAtLen = as.vector(Res$ObsRetCatchFreqAtLen) # 1 sex
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #' # # get data - 2 sexes
 #' # ObsRetCatchFreqAtLen <- data.frame(matrix(nrow = 2, ncol = length(midpt))) # 2 sex
 #' # colnames(ObsRetCatchFreqAtLen) <- midpt
@@ -10406,6 +10790,8 @@ GetResampLengthsAtAge_AgeLengthCatchCurve_Growth <- function(nReps, nTimeSteps, 
 #' # ObsRetCatchFreqAtLengthAndAge = array(c(unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem), unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Mal)),
 #' #                                       c(nTimeSteps, length(midpt), 2), dimnames=list(rownames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem),
 #' #                                                                                      colnames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem)))
+#' # ObsDiscCatchFreqAtLen = NA
+#' # ObsDiscCatchFreqAtLengthAndAge = NA
 #' # get params - 1 sex
 #' nSexes = 1
 #' InitFishMort = 0.3 # specify starting parameters
@@ -10426,7 +10812,8 @@ GetResampLengthsAtAge_AgeLengthCatchCurve_Growth <- function(nReps, nTimeSteps, 
 #' # InitCVSizeAtAge = 0.05
 #' # InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' # params = c(InitFishMort_logit, log(c(InitL50, InitDelta, InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
 #' # Example with specified selectivity vector
 #' # Simulate data
@@ -10451,6 +10838,8 @@ GetResampLengthsAtAge_AgeLengthCatchCurve_Growth <- function(nReps, nTimeSteps, 
 #' # get data - 1 sex (or combined sexes)
 #' ObsRetCatchFreqAtLen = as.vector(Res$ObsRetCatchFreqAtLen) # 1 sex
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #' # get params - 1 sex
 #' nSexes = 1
 #' InitFishMort = 0.3 # specify starting parameters
@@ -10459,13 +10848,17 @@ GetResampLengthsAtAge_AgeLengthCatchCurve_Growth <- function(nReps, nTimeSteps, 
 #' InitCVSizeAtAge = 0.05
 #' InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' params = c(InitFishMort_logit, log(c(InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
+#'
 #' PlotAgeLengthCatchCurve_Growth(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
-#'                                lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, MainLabel=NA,
-#'                                xaxis_lab=NA, yaxis_lab=NA, xmax=40, xint=10,ymax=1000, yint=200, PlotCLs=TRUE, FittedRes, nReps=200, ShowLegend=TRUE)
+#'                                ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge, lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType,
+#'                                NatMort, NatMort_sd, TimeStep, MainLabel=NA, xaxis_lab=NA, yaxis_lab=NA, xmax=40, xint=10,ymax=1000, yint=200, PlotCLs=TRUE,
+#'                                FittedRes, nReps=200, ShowLegend=TRUE)
 #' @export
-PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                           ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                            lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, MainLabel,
                                            xaxis_lab, yaxis_lab, xmax, xint, ymax, yint, PlotCLs, FittedRes, nReps, ShowLegend) {
 
@@ -10477,16 +10870,19 @@ PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, n
   nTimeSteps = length(DecAges)
 
   # Get vectors of observed ages and lengths for plotting
-  res = GetAgeLenVectors_AgeLengthCatchCurve_Growth(nTimeSteps, TimeStep, nLenCl, midpt, ObsRetCatchFreqAtLen)
-  ObsAge = res$ObsAge; ObsAge_F = res$ObsAge_F; ObsAge_M = res$ObsAge_M
-  ObsLenClRetCatchMidPt = res$ObsLenClRetCatchMidPt
-  ObsLenClRetCatchMidPt_F = res$ObsLenClRetCatchMidPt_F; ObsLenClRetCatchMidPt_M = res$ObsLenClRetCatchMidPt_M
+  res = GetAgeLenVectors_AgeLengthCatchCurve_Growth(nTimeSteps, TimeStep, nLenCl, midpt, SelectivityType, ObsRetCatchFreqAtLen,
+                                                    ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge)
+  ObsRetAge = res$ObsRetAge; ObsRetAge_F = res$ObsRetAge_F; ObsRetAge_M = res$ObsRetAge_M
+  ObsDiscAge = res$ObsDiscAge; ObsDiscAge_F = res$ObsDiscAge_F; ObsDiscAge_M = res$ObsDiscAge_M
+  ObsLenClRetCatchMidPt = res$ObsLenClRetCatchMidPt; ObsLenClRetCatchMidPt_F = res$ObsLenClRetCatchMidPt_F; ObsLenClRetCatchMidPt_M = res$ObsLenClRetCatchMidPt_M
+  ObsLenClDiscCatchMidPt = res$ObsLenClDiscCatchMidPt; ObsLenClDiscCatchMidPt_F = res$ObsLenClDiscCatchMidPt_F; ObsLenClDiscCatchMidPt_M = res$ObsLenClDiscCatchMidPt_M
 
   # if model already fitted, can input results rather than refit
   if (is.list(FittedRes)) {
     res =  FittedRes
   } else {
-    res=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+    res=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                              ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                               lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
   }
   params = res$ModelDiag$params
@@ -10511,9 +10907,12 @@ PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, n
     ylims = Get_yaxis_scale(midpt)
     if (is.na(ymax)) ymax = ylims$ymax
     if (is.na(yint)) yint = ylims$yint
-    plot(ObsAge, ObsLenClRetCatchMidPt, "p", main=MainLabel, cex.main=1.0, pch=16, cex=1.0, col=rgb(1,0,0,0.1),
+    plot(ObsRetAge, ObsLenClRetCatchMidPt, "p", main=MainLabel, cex.main=1.0, pch=16, cex=1.0, col=adjustcolor("red", alpha.f = 0.1),
          xaxt = "n", yaxt = "n", xlab=list(xaxis_lab,cex=1.2),ylab=list(yaxis_lab,cex=1.2), frame=F, xlim=c(0,xmax), ylim=c(0,ymax))
-    points(ObsAge, ObsLenClRetCatchMidPt, col=rgb(1,0,0,0.1), cex=1.0)
+    points(ObsRetAge, ObsLenClRetCatchMidPt, col=adjustcolor("red", alpha.f = 0.1), cex=1.0)
+    if (SelectivityType==3) {
+      points(ObsDiscAge, ObsLenClDiscCatchMidPt, col=adjustcolor("orange", alpha.f = 0.1), cex=1.0)
+    }
 
     if (nSexes == 1) {
       if (!is.na(EstLenAtAge.sim[1,1])) {
@@ -10521,7 +10920,10 @@ PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, n
           x = c(PlotAges,rev(PlotAges)) # using shading for 95% CLs
           y = c(EstProp.sim_low, rev(EstProp.sim_up))
           polygon(x,y,col="lightgrey",border=NA)
-          points(ObsAge, ObsLenClRetCatchMidPt, col=rgb(1,0,0,0.1), cex=1.0)
+          points(ObsRetAge, ObsLenClRetCatchMidPt, col=adjustcolor("red", alpha.f = 0.1), cex=1.0)
+          if (SelectivityType==3) {
+            points(ObsDiscAge, ObsLenClDiscCatchMidPt, col=adjustcolor("orange", alpha.f = 0.1), cex=1.0)
+          }
         } # PlotCLs == TRUE
         lines(PlotAges, EstProp.sim, col="black", lwd=2)
       }
@@ -10534,7 +10936,10 @@ PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, n
           polygon(x,y,col="lightgrey",border=NA)
           y = c(EstPropM.sim_low, rev(EstPropM.sim_up))
           polygon(x,y,col="lightgrey",border=NA)
-          points(ObsAge, ObsLenClRetCatchMidPt, col=rgb(1,0,0,0.1), cex=1.0)
+          points(ObsRetAge, ObsLenClRetCatchMidPt, col=adjustcolor("red", alpha.f = 0.1), cex=1.0)
+          if (SelectivityType==3) {
+            points(ObsDiscAge, ObsLenClDiscCatchMidPt, col=adjustcolor("orange", alpha.f = 0.1), cex=1.0)
+          }
         } # PlotCLs == TRUE
         lines(PlotAges,EstPropF.sim, col="black", lwd=2)
         lines(PlotAges,EstPropM.sim, col="black", lwd=2)
@@ -10543,9 +10948,16 @@ PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, n
 
     AddAxesAndTickLabelsToPlot(xmin=NA, xmax, xint, ymin=NA, ymax, yint, cexval=NA, cexaxisval=NA, lwdval=NA, lineval=NA, lasval=NA)
     if (ShowLegend == T) {
-      legend("bottomright", legend=c("least samples", "most samples"), lty="solid", lwd=c(-1,-1),
-             pch=c(16,16), col=c(rgb(1,0,0,0.1), rgb(1,0,0,1)), bty='n', cex=1.0)
+      if (SelectivityType==3) {
+        legend("bottomright", legend=c("least ret samples", "most ret samples", "least disc samples", "most disc samples"), lty="solid", lwd=c(-1,-1),
+               pch=16, col=c(adjustcolor("red",alpha.f = 0.1), adjustcolor("red", alpha.f = 1),
+                             adjustcolor("orange",alpha.f = 0.1), adjustcolor("orange", alpha.f = 1)), bty='n', cex=1.0)
+      } else {
+        legend("bottomright", legend=c("lw samples", "hi samples"), lty="solid", lwd=-1,
+               pch=16, col=c(adjustcolor("red",alpha.f = 0.1), adjustcolor("red", alpha.f = 1)), bty='n', cex=1.0)
+      }
     }
+
   } else { # separate sex data (two plots)
 
     # females
@@ -10558,20 +10970,33 @@ PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, n
       yaxis_lab1 = yaxis_lab
     }
 
-    plot(ObsAge_F, ObsLenClRetCatchMidPt_F, "p", main=MainLabel, cex.main=1.0, pch=16, cex=1.0, col=rgb(1,0,0,0.1),
+    plot(ObsRetAge_F, ObsLenClRetCatchMidPt_F, "p", main=MainLabel, cex.main=1.0, pch=16, cex=1.0, col=adjustcolor("red",alpha.f = 0.1),
          xaxt = "n", yaxt = "n", xlab=list(xaxis_lab,cex=1.2), ylab=list(yaxis_lab1,cex=1.2), frame=F, xlim=c(0,xmax), ylim=c(0,ymax))
-    points(ObsAge_F, ObsLenClRetCatchMidPt_F, col=rgb(1,0,0,0.1), cex=1.0)
+    points(ObsRetAge_F, ObsLenClRetCatchMidPt_F, col=adjustcolor("red",alpha.f = 0.1), cex=1.0)
+    if (SelectivityType==3) {
+      points(ObsDiscAge_F, ObsLenClDiscCatchMidPt_F, col=adjustcolor("orange", alpha.f = 0.1), cex=1.0, pch=16)
+    }
+
     if (PlotCLs == TRUE) {
       x = c(PlotAges,rev(PlotAges)) # using shading for 95% CLs
       y = c(EstPropF.sim_low, rev(EstPropF.sim_up))
       polygon(x,y,col="lightgrey",border=NA)
-      points(ObsAge_F, ObsLenClRetCatchMidPt_F, col=rgb(1,0,0,0.1), cex=1.0)
+      points(ObsRetAge_F, ObsLenClRetCatchMidPt_F, col=adjustcolor("red",alpha.f = 0.1), cex=1.0, pch=16)
+      if (SelectivityType==3) {
+        points(ObsDiscAge_F, ObsLenClDiscCatchMidPt_F, col=adjustcolor("orange", alpha.f = 0.1), cex=1.0, pch=16)
+      }
     }
     lines(PlotAges,EstPropF.sim, col="black", lwd=2)
     AddAxesAndTickLabelsToPlot(xmin=NA, xmax, xint, ymin=NA, ymax, yint, cexval=NA, cexaxisval=NA, lwdval=NA, lineval=NA, lasval=NA)
     if (ShowLegend == T) {
-      legend("bottomright", legend=c("least samples", "most samples"), lty="solid", lwd=c(-1,-1), pch=c(16,16),
-             col=c(rgb(1,0,0,0.1), rgb(1,0,0,1)), bty='n', cex=1.0)
+      if (SelectivityType==3) {
+        legend("bottomright", legend=c("least ret samples", "most ret samples", "least disc samples", "most disc samples"), lty="solid", lwd=c(-1,-1),
+               pch=16, col=c(adjustcolor("red",alpha.f = 0.1), adjustcolor("red", alpha.f = 1),
+                             adjustcolor("orange",alpha.f = 0.1), adjustcolor("orange", alpha.f = 1)), bty='n', cex=1.0)
+      } else {
+        legend("bottomright", legend=c("least samples", "most samples"), lty="solid", lwd=-1, pch=16,
+               col=c(adjustcolor("red",alpha.f = 0.1), adjustcolor("red",alpha.f = 1)), bty='n', cex=1.0)
+      }
     }
     # males
     if (is.na(yaxis_lab)) yaxis_lab2 = "Length males"
@@ -10583,20 +11008,33 @@ PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, n
     } else {
       yaxis_lab2 = yaxis_lab
     }
-    plot(ObsAge_M, ObsLenClRetCatchMidPt_M, "p", main=MainLabel, cex.main=1.0, pch=16, cex=1.0, col=rgb(0,0,1,0.1),
+    plot(ObsRetAge_M, ObsLenClRetCatchMidPt_M, "p", main=MainLabel, cex.main=1.0, pch=16, cex=1.0, col=adjustcolor("blue",alpha.f = 0.1),
          xaxt = "n", yaxt = "n", xlab=list(xaxis_lab,cex=1.2), ylab=list(yaxis_lab2,cex=1.2), frame=F, xlim=c(0,xmax), ylim=c(0,ymax))
-    points(ObsAge_M, ObsLenClRetCatchMidPt_M, col=rgb(0,0,1,0.1), cex=1.0)
+    points(ObsRetAge_M, ObsLenClRetCatchMidPt_M, col=adjustcolor("blue",alpha.f = 0.1), cex=1.0, pch=16)
+    if (SelectivityType==3) {
+      points(ObsDiscAge_M, ObsLenClDiscCatchMidPt_M, col=adjustcolor("purple", alpha.f = 0.1), cex=1.0, pch=16)
+    }
+
     if (PlotCLs == TRUE) {
       x = c(PlotAges,rev(PlotAges)) # using shading for 95% CLs
       y = c(EstPropM.sim_low, rev(EstPropM.sim_up))
       polygon(x,y,col="lightgrey",border=NA)
-      points(ObsAge_M, ObsLenClRetCatchMidPt_M, col=rgb(0,0,1,0.1), cex=1.0)
+      points(ObsRetAge_M, ObsLenClRetCatchMidPt_M, col=adjustcolor("blue",alpha.f = 0.1), cex=1.0, pch=16)
+      if (SelectivityType==3) {
+        points(ObsDiscAge_M, ObsLenClDiscCatchMidPt_M, col=adjustcolor("purple", alpha.f = 0.1), cex=1.0, pch=16)
+      }
     }
     lines(PlotAges, EstPropM.sim, col="black", lwd=2)
     AddAxesAndTickLabelsToPlot(xmin=NA, xmax, xint, ymin=NA, ymax, yint, cexval=NA, cexaxisval=NA, lwdval=NA, lineval=NA, lasval=NA)
     if (ShowLegend == T) {
-      legend("bottomright", legend=c("least samples", "most samples"), lty="solid", lwd=c(-1,-1),
-             pch=c(16,16), col=c(rgb(0,0,1,0.1), rgb(0,0,1,1)), bty='n', cex=1.0)
+      if (SelectivityType==3) {
+        legend("bottomright", legend=c("least ret samples", "most ret samples", "least disc samples", "most disc samples"), lty="solid", lwd=c(-1,-1),
+               pch=16, col=c(adjustcolor("blue",alpha.f = 0.1), adjustcolor("blue", alpha.f = 1),
+                             adjustcolor("purple",alpha.f = 0.1), adjustcolor("purple", alpha.f = 1)), bty='n', cex=1.0)
+      } else {
+        legend("bottomright", legend=c("least samples", "most samples"), lty="solid", lwd=-1,
+               pch=16, col=c(adjustcolor("blue",alpha.f = 0.1), adjustcolor("blue",alpha.f = 1)), bty='n', cex=1.0)
+      }
     }
   }
 }
@@ -10620,8 +11058,10 @@ PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, n
 #' @param nSexes 1 or 2 (for estimating growth parameters)
 #' @param GrowthCurveType 1=von Bertalanffy, 2=Schnute
 #' @param SelectivityType 1=selectivity inputted as vector, 2=logistic selectivity params,  3=logistic selectivity + retention params
-#' @param ObsRetCatchFreqAtLen observed frequencies in length classes
-#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes
+#' @param ObsRetCatchFreqAtLen observed frequencies in length classes (retained catch)
+#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes (retained catch)
+#' @param ObsDiscCatchFreqAtLen observed frequencies in length classes (discard catch)
+#' @param ObsDiscCatchFreqAtLengthAndAge observed frequencies in length and age classes (discard catch)
 #' @param lbnd lower bounds of length classes
 #' @param ubnd upper bounds of length classes
 #' @param midpt mid points of length classes
@@ -10692,6 +11132,8 @@ PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, n
 #' # get data - 1 sex (or combined sexes)
 #' ObsRetCatchFreqAtLen = Res$ObsRetCatchFreqAtLen # 1 sex
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #' # # get data - 2 sexes
 #' # ObsRetCatchFreqAtLen <- data.frame(matrix(nrow = 2, ncol = length(midpt))) # 2 sex
 #' # colnames(ObsRetCatchFreqAtLen) <- midpt
@@ -10700,6 +11142,8 @@ PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, n
 #' # ObsRetCatchFreqAtLengthAndAge = array(c(unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem), unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Mal)),
 #' #                                       c(nTimeSteps, length(midpt), 2), dimnames=list(rownames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem),
 #' #                                                                                      colnames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem)))
+#' # ObsDiscCatchFreqAtLen = NA
+#' # ObsDiscCatchFreqAtLengthAndAge = NA
 #' # get params - 1 sex
 #' nSexes = 1
 #' InitFishMort = 0.3 # specify starting parameters
@@ -10720,11 +11164,15 @@ PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, n
 #' # InitCVSizeAtAge = 0.05
 #' # InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' # params = c(InitFishMort_logit, log(c(InitL50, InitDelta, InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
+#'
 #' PlotAgeLengthCatchCurve_Selectivity(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
-#'                                     lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, MainLabel=NA,
-#'                                     xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=TRUE, FittedRes, nReps=200)
+#'                                     ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge, lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType,
+#'                                     NatMort, NatMort_sd, TimeStep, MainLabel=NA, xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=TRUE,
+#'                                     FittedRes, nReps=200)
+#'
 #' # Example with specified selectivity vector
 #' # Simulate data
 #' SelectivityType=1 # 1=selectivity inputted as vector, 2=logistic selectivity params
@@ -10748,6 +11196,8 @@ PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, n
 #' # get data - 1 sex (or combined sexes)
 #' ObsRetCatchFreqAtLen = Res$ObsRetCatchFreqAtLen # 1 sex
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #' # get params - 1 sex
 #' nSexes = 1
 #' InitFishMort = 0.3 # specify starting parameters
@@ -10756,13 +11206,17 @@ PlotAgeLengthCatchCurve_Growth <- function(params, RefnceAges, MLL, DistnType, n
 #' InitCVSizeAtAge = 0.05
 #' InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' params = c(InitFishMort_logit, log(c(InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
+#'
 #' PlotAgeLengthCatchCurve_Selectivity(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
-#'                                     lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, MainLabel=NA,
-#'                                     xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=TRUE, FittedRes, nReps=200)
+#'                                     ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge, lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType,
+#'                                     NatMort, NatMort_sd, TimeStep, MainLabel=NA, xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=TRUE,
+#'                                     FittedRes, nReps=200)
 #' @export
-PlotAgeLengthCatchCurve_Selectivity <- function(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+PlotAgeLengthCatchCurve_Selectivity <- function(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                                ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, MainLabel,
                                                 xaxis_lab, yaxis_lab, xmax, xint, ymax, yint, PlotCLs, FittedRes, nReps) {
 
@@ -10770,7 +11224,8 @@ PlotAgeLengthCatchCurve_Selectivity <- function(params, RefnceAges, MLL, DistnTy
   if (is.list(FittedRes)) {
     res =  FittedRes
   } else {
-    res=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+    res=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                              ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                               lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
   }
 
@@ -10794,8 +11249,8 @@ PlotAgeLengthCatchCurve_Selectivity <- function(params, RefnceAges, MLL, DistnTy
 
       if (SelectivityType == 2 & length(ParamVals)==10 | SelectivityType==3) {
         SelAtLength.sim[j,] = 1 / (1 + exp(-log(19) * (midpt - ParamVals[2]) /
-                                             (ParamVals[4])))
-        SelAtLength2.sim[j,] = 1 / (1 + exp(-log(19) * (midpt - ParamVals[3]) /
+                                             (ParamVals[3])))
+        SelAtLength2.sim[j,] = 1 / (1 + exp(-log(19) * (midpt - ParamVals[4]) /
                                               (ParamVals[5])))
       }
       if (SelectivityType == 2 & length(ParamVals)!=10) {
@@ -10897,8 +11352,10 @@ PlotAgeLengthCatchCurve_Selectivity <- function(params, RefnceAges, MLL, DistnTy
 #' @param nSexes 1 or 2 (for estimating growth parameters)
 #' @param GrowthCurveType 1=von Bertalanffy, 2=Schnute
 #' @param SelectivityType 1=selectivity inputted as vector, 2=logistic selectivity params,  3=logistic selectivity + retention params
-#' @param ObsRetCatchFreqAtLen observed frequencies in length classes
-#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes
+#' @param ObsRetCatchFreqAtLen observed frequencies in length classes (retained catch)
+#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes (retained catch)
+#' @param ObsDiscCatchFreqAtLen observed frequencies in length classes (discard catch)
+#' @param ObsDiscCatchFreqAtLengthAndAge observed frequencies in length and age classes (discard catch)
 #' @param lbnd lower bounds of length classes
 #' @param ubnd upper bounds of length classes
 #' @param midpt mid points of length classes
@@ -10912,17 +11369,19 @@ PlotAgeLengthCatchCurve_Selectivity <- function(params, RefnceAges, MLL, DistnTy
 #' @param TimeStep model timestep (e.g. 1 = annual, 1/12 = monthly)
 #' @param FittedRes saved results from GetAgeAndLengthBasedCatchCurveResults function (model will be refitted if set to NA)
 #'
-#' @return ObsRetCatchFreqAtLengthAndIntAge, ObsCatchPropAgeAtLength, ExpRetCatchPropIntAgeGivenLength (single sex),
-#' ObsRetCatchFreqAtLengthAndIntAge_Fem, ObsRetCatchFreqAtLengthAndIntAge_Mal, ObsCatchPropAgeAtLength_Fem,
-#' ObsCatchPropAgeAtLength_Mal, ExpRetCatchPropIntAgeGivenLength_Fem, ExpRetCatchPropIntAgeGivenLength_Mal (separaate sex)
-GetInputsForPlotting_Cond_AL <- function(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' @return ObsRetCatchFreqAtLengthAndIntAge, ObsRetCatchPropAgeAtLength, ExpRetCatchPropIntAgeGivenLength (single sex),
+#' ObsRetCatchFreqAtLengthAndIntAge_Fem, ObsRetCatchFreqAtLengthAndIntAge_Mal, ObsRetCatchPropAgeAtLength_Fem,
+#' ObsRetCatchPropAgeAtLength_Mal, ExpRetCatchPropIntAgeGivenLength_Fem, ExpRetCatchPropIntAgeGivenLength_Mal (separaate sex)
+GetInputsForPlotting_Cond_AL <- function(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                         ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                          lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, FittedRes) {
 
   # if model already fitted, can input results rather than refit
   if (is.list(FittedRes)) {
     res =  FittedRes
   } else {
-    res=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+    res=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                              ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                               lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
   }
 
@@ -10933,49 +11392,76 @@ GetInputsForPlotting_Cond_AL <- function(params, RefnceAges, MLL, DistnType, nSe
 
   # calculate expected proportions at age, for each length class
   # single sex
+
   if (is.vector(ObsRetCatchFreqAtLen)) {
+
+    EmptyFrame <- data.frame(matrix(nrow = nAgeCl, ncol = nLenCl))
+    colnames(EmptyFrame) <- midpt
+    ObsRetCatchPropAgeAtLength = EmptyFrame
+    ExpRetCatchPropIntAgeGivenLength <- EmptyFrame
     ExpRetCatchPropAtIntAge=res$ModelDiag$ExpRetCatchPropAtIntAge
     ExpRetCatchPropLengthGivenIntAge=res$ModelDiag$ExpRetCatchPropLengthGivenIntAge
-    ExpRetCatchPropIntAgeGivenLength <- data.frame(matrix(nrow = nAgeCl, ncol = nLenCl))
-    colnames(ExpRetCatchPropIntAgeGivenLength) <- midpt
-    ObsCatchPropAgeAtLength = ExpRetCatchPropIntAgeGivenLength
     ExpRetCatchPropIntAgeGivenLength = CalcExpCatchPropIntAgeGivenLength_cpp(nLenCl, nAgeCl, ExpRetCatchPropLengthGivenIntAge, ExpRetCatchPropAtIntAge)
 
     # calculate observed proportions at age, for each length class
     if (TimeStep == 1) { # annual time step
       ObsRetCatchFreqAtLengthAndIntAge = ObsRetCatchFreqAtLengthAndAge
-      dim(ObsRetCatchFreqAtLengthAndAge)
     } else { # shorter time step than annual
       ObsRetCatchFreqAtLengthAndIntAge = ConvertObsDataFromDecAgesToIntegerAges(TimeStep, MaxAge, nLenCl, ObsRetCatchFreqAtLengthAndAge)
     }
-
     for (i in 1:nLenCl) {
       if (sum(ObsRetCatchFreqAtLengthAndIntAge[,i])==0) {
-        ObsCatchPropAgeAtLength[,i] = 0
+        ObsRetCatchPropAgeAtLength[,i] = 0
       } else {
-        ObsCatchPropAgeAtLength[,i] = ObsRetCatchFreqAtLengthAndIntAge[,i] / sum(ObsRetCatchFreqAtLengthAndIntAge[,i])
+        ObsRetCatchPropAgeAtLength[,i] = ObsRetCatchFreqAtLengthAndIntAge[,i] / sum(ObsRetCatchFreqAtLengthAndIntAge[,i])
+      }
+    }
+
+    ObsDiscCatchFreqAtLengthAndIntAge=NA; ObsDiscCatchPropAgeAtLength=NA; ExpDiscCatchPropIntAgeGivenLength=NA
+
+    if (SelectivityType == 3) {
+      ObsDiscCatchPropAgeAtLength = EmptyFrame
+      ExpDiscCatchPropIntAgeGivenLength <- EmptyFrame
+      ExpDiscCatchPropAtIntAge=res$ModelDiag$ExpDiscCatchPropAtIntAge
+      ExpDiscCatchPropLengthGivenIntAge=res$ModelDiag$ExpDiscCatchPropLengthGivenIntAge
+      ExpDiscCatchPropIntAgeGivenLength = CalcExpCatchPropIntAgeGivenLength_cpp(nLenCl, nAgeCl, ExpDiscCatchPropLengthGivenIntAge, ExpDiscCatchPropAtIntAge)
+
+      if (TimeStep == 1) { # annual time step
+        ObsDiscCatchFreqAtLengthAndIntAge = ObsDiscCatchFreqAtLengthAndAge
+      } else { # shorter time step than annual
+        ObsDiscCatchFreqAtLengthAndIntAge = ConvertObsDataFromDecAgesToIntegerAges(TimeStep, MaxAge, nLenCl, ObsDiscCatchFreqAtLengthAndAge)
+      }
+      for (i in 1:nLenCl) {
+        if (sum(ObsRetCatchFreqAtLengthAndIntAge[,i])==0) {
+          ObsDiscCatchPropAgeAtLength[,i] = 0
+        } else {
+          ObsDiscCatchPropAgeAtLength[,i] = ObsDiscCatchFreqAtLengthAndIntAge[,i] / sum(ObsDiscCatchFreqAtLengthAndIntAge[,i])
+        }
       }
     }
 
     Result = list(ObsRetCatchFreqAtLengthAndIntAge=ObsRetCatchFreqAtLengthAndIntAge,
-                  ObsCatchPropAgeAtLength=ObsCatchPropAgeAtLength,
-                  ExpRetCatchPropIntAgeGivenLength=ExpRetCatchPropIntAgeGivenLength)
+                  ObsRetCatchPropAgeAtLength=ObsRetCatchPropAgeAtLength,
+                  ExpRetCatchPropIntAgeGivenLength=ExpRetCatchPropIntAgeGivenLength,
+                  ObsDiscCatchFreqAtLengthAndIntAge=ObsDiscCatchFreqAtLengthAndIntAge,
+                  ObsDiscCatchPropAgeAtLength=ObsDiscCatchPropAgeAtLength,
+                  ExpDiscCatchPropIntAgeGivenLength=ExpDiscCatchPropIntAgeGivenLength)
+
   } else {
   # 2 sexes
 
+    EmptyFrame <- data.frame(matrix(nrow = nAgeCl, ncol = nLenCl))
+    colnames(EmptyFrame) <- midpt
     ExpRetCatchPropAtIntAge_Fem=res$ModelDiag$ExpRetCatchPropAtIntAge_Fem
     ExpRetCatchPropAtIntAge_Mal=res$ModelDiag$ExpRetCatchPropAtIntAge_Mal
     ExpRetCatchPropLengthGivenIntAge_Fem=res$ModelDiag$ExpRetCatchPropLengthGivenIntAge_Fem
     ExpRetCatchPropLengthGivenIntAge_Mal=res$ModelDiag$ExpRetCatchPropLengthGivenIntAge_Mal
-    ExpRetCatchPropIntAgeGivenLength_Fem <- data.frame(matrix(nrow = nAgeCl, ncol = nLenCl))
-    colnames(ExpRetCatchPropIntAgeGivenLength_Fem) <- midpt
-    ObsCatchPropAgeAtLength_Fem = ExpRetCatchPropIntAgeGivenLength_Fem
-    ObsCatchPropAgeAtLength_Mal = ExpRetCatchPropIntAgeGivenLength_Fem
-    ExpRetCatchPropIntAgeGivenLength_Mal = ExpRetCatchPropIntAgeGivenLength_Fem
+    ObsRetCatchPropAgeAtLength_Fem = EmptyFrame
+    ObsRetCatchPropAgeAtLength_Mal = EmptyFrame
+    ExpRetCatchPropIntAgeGivenLength_Fem = EmptyFrame
+    ExpRetCatchPropIntAgeGivenLength_Mal = EmptyFrame
     ExpRetCatchPropIntAgeGivenLength_Fem = CalcExpCatchPropIntAgeGivenLength_cpp(nLenCl, nAgeCl, ExpRetCatchPropLengthGivenIntAge_Fem, ExpRetCatchPropAtIntAge_Fem)
     ExpRetCatchPropIntAgeGivenLength_Mal = CalcExpCatchPropIntAgeGivenLength_cpp(nLenCl, nAgeCl, ExpRetCatchPropLengthGivenIntAge_Mal, ExpRetCatchPropAtIntAge_Mal)
-
-
 
     if (TimeStep == 1) { # annual time step
       ObsRetCatchFreqAtLengthAndIntAge_Fem = ObsRetCatchFreqAtLengthAndAge[,,1]
@@ -10989,23 +11475,69 @@ GetInputsForPlotting_Cond_AL <- function(params, RefnceAges, MLL, DistnType, nSe
 
     for (i in 1:nLenCl) {
       if (sum(ObsRetCatchFreqAtLengthAndIntAge_Fem[,i])==0) {
-        ObsCatchPropAgeAtLength_Fem[,i] = 0
+        ObsRetCatchPropAgeAtLength_Fem[,i] = 0
       } else {
-        ObsCatchPropAgeAtLength_Fem[,i] = ObsRetCatchFreqAtLengthAndIntAge_Fem[,i] / sum(ObsRetCatchFreqAtLengthAndIntAge_Fem[,i])
+        ObsRetCatchPropAgeAtLength_Fem[,i] = ObsRetCatchFreqAtLengthAndIntAge_Fem[,i] / sum(ObsRetCatchFreqAtLengthAndIntAge_Fem[,i])
       }
       if (sum(ObsRetCatchFreqAtLengthAndIntAge_Mal[,i])==0) {
-        ObsCatchPropAgeAtLength_Mal[,i] = 0
+        ObsRetCatchPropAgeAtLength_Mal[,i] = 0
       } else {
-        ObsCatchPropAgeAtLength_Mal[,i] = ObsRetCatchFreqAtLengthAndIntAge_Mal[,i] / sum(ObsRetCatchFreqAtLengthAndIntAge_Mal[,i])
+        ObsRetCatchPropAgeAtLength_Mal[,i] = ObsRetCatchFreqAtLengthAndIntAge_Mal[,i] / sum(ObsRetCatchFreqAtLengthAndIntAge_Mal[,i])
+      }
+    }
+
+    ObsDiscCatchFreqAtLengthAndIntAge_Fem=NA; ObsDiscCatchFreqAtLengthAndIntAge_Mal=NA; ObsDiscCatchPropAgeAtLength_Fem=NA
+    ObsDiscCatchPropAgeAtLength_Mal=NA; ExpDiscCatchPropIntAgeGivenLength_Fem=NA; ExpDiscCatchPropIntAgeGivenLength_Mal=NA
+
+    if (SelectivityType == 3) {
+
+      ExpDiscCatchPropAtIntAge_Fem=res$ModelDiag$ExpDiscCatchPropAtIntAge_Fem
+      ExpDiscCatchPropAtIntAge_Mal=res$ModelDiag$ExpDiscCatchPropAtIntAge_Mal
+      ExpDiscCatchPropLengthGivenIntAge_Fem=res$ModelDiag$ExpDiscCatchPropLengthGivenIntAge_Fem
+      ExpDiscCatchPropLengthGivenIntAge_Mal=res$ModelDiag$ExpDiscCatchPropLengthGivenIntAge_Mal
+      ObsDiscCatchPropAgeAtLength_Fem = EmptyFrame
+      ObsDiscCatchPropAgeAtLength_Mal = EmptyFrame
+      ExpDiscCatchPropIntAgeGivenLength_Fem = EmptyFrame
+      ExpDiscCatchPropIntAgeGivenLength_Mal = EmptyFrame
+      ExpDiscCatchPropIntAgeGivenLength_Fem = CalcExpCatchPropIntAgeGivenLength_cpp(nLenCl, nAgeCl, ExpDiscCatchPropLengthGivenIntAge_Fem, ExpDiscCatchPropAtIntAge_Fem)
+      ExpDiscCatchPropIntAgeGivenLength_Mal = CalcExpCatchPropIntAgeGivenLength_cpp(nLenCl, nAgeCl, ExpDiscCatchPropLengthGivenIntAge_Mal, ExpDiscCatchPropAtIntAge_Mal)
+
+      if (TimeStep == 1) { # annual time step
+        ObsDiscCatchFreqAtLengthAndIntAge_Fem = ObsDiscCatchFreqAtLengthAndAge[,,1]
+        ObsDiscCatchFreqAtLengthAndIntAge_Mal = ObsDiscCatchFreqAtLengthAndAge[,,2]
+      } else { # shorter than annual time step
+        ObsDiscCatchFreqAtLengthAndAge_Fem = as.matrix(ObsDiscCatchFreqAtLengthAndAge[,,1])
+        ObsDiscCatchFreqAtLengthAndAge_Mal = as.matrix(ObsDiscCatchFreqAtLengthAndAge[,,2])
+        ObsDiscCatchFreqAtLengthAndIntAge_Fem = ConvertObsDataFromDecAgesToIntegerAges(TimeStep, MaxAge, nLenCl, ObsDiscCatchFreqAtLengthAndAge_Fem)
+        ObsDiscCatchFreqAtLengthAndIntAge_Mal = ConvertObsDataFromDecAgesToIntegerAges(TimeStep, MaxAge, nLenCl, ObsDiscCatchFreqAtLengthAndAge_Mal)
+      }
+
+      for (i in 1:nLenCl) {
+        if (sum(ObsDiscCatchFreqAtLengthAndIntAge_Fem[,i])==0) {
+          ObsDiscCatchPropAgeAtLength_Fem[,i] = 0
+        } else {
+          ObsDiscCatchPropAgeAtLength_Fem[,i] = ObsDiscCatchFreqAtLengthAndIntAge_Fem[,i] / sum(ObsDiscCatchFreqAtLengthAndIntAge_Fem[,i])
+        }
+        if (sum(ObsDiscCatchFreqAtLengthAndIntAge_Mal[,i])==0) {
+          ObsDiscCatchPropAgeAtLength_Mal[,i] = 0
+        } else {
+          ObsDiscCatchPropAgeAtLength_Mal[,i] = ObsDiscCatchFreqAtLengthAndIntAge_Mal[,i] / sum(ObsDiscCatchFreqAtLengthAndIntAge_Mal[,i])
+        }
       }
     }
 
     Result = list(ObsRetCatchFreqAtLengthAndIntAge_Fem=ObsRetCatchFreqAtLengthAndIntAge_Fem,
                   ObsRetCatchFreqAtLengthAndIntAge_Mal=ObsRetCatchFreqAtLengthAndIntAge_Mal,
-                  ObsCatchPropAgeAtLength_Fem=ObsCatchPropAgeAtLength_Fem,
-                  ObsCatchPropAgeAtLength_Mal=ObsCatchPropAgeAtLength_Mal,
+                  ObsRetCatchPropAgeAtLength_Fem=ObsRetCatchPropAgeAtLength_Fem,
+                  ObsRetCatchPropAgeAtLength_Mal=ObsRetCatchPropAgeAtLength_Mal,
                   ExpRetCatchPropIntAgeGivenLength_Fem=ExpRetCatchPropIntAgeGivenLength_Fem,
-                  ExpRetCatchPropIntAgeGivenLength_Mal=ExpRetCatchPropIntAgeGivenLength_Mal)
+                  ExpRetCatchPropIntAgeGivenLength_Mal=ExpRetCatchPropIntAgeGivenLength_Mal,
+                  ObsDiscCatchFreqAtLengthAndIntAge_Fem=ObsDiscCatchFreqAtLengthAndIntAge_Fem,
+                  ObsDiscCatchFreqAtLengthAndIntAge_Mal=ObsDiscCatchFreqAtLengthAndIntAge_Mal,
+                  ObsDiscCatchPropAgeAtLength_Fem=ObsDiscCatchPropAgeAtLength_Fem,
+                  ObsDiscCatchPropAgeAtLength_Mal=ObsDiscCatchPropAgeAtLength_Mal,
+                  ExpDiscCatchPropIntAgeGivenLength_Fem=ExpDiscCatchPropIntAgeGivenLength_Fem,
+                  ExpDiscCatchPropIntAgeGivenLength_Mal=ExpDiscCatchPropIntAgeGivenLength_Mal)
   }
 
   return(Result)
@@ -11027,8 +11559,10 @@ GetInputsForPlotting_Cond_AL <- function(params, RefnceAges, MLL, DistnType, nSe
 #' @param nSexes 1 or 2 (for estimating growth parameters)
 #' @param GrowthCurveType 1=von Bertalanffy, 2=Schnute
 #' @param SelectivityType 1=selectivity inputted as vector, 2=logistic selectivity params,  3=logistic selectivity + retention params
-#' @param ObsRetCatchFreqAtLen observed frequencies in length classes
-#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes
+#' @param ObsRetCatchFreqAtLen observed frequencies in length classes (retained catch)
+#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes (retained catch)
+#' @param ObsDiscCatchFreqAtLen observed frequencies in length classes (discard catch)
+#' @param ObsDiscCatchFreqAtLengthAndAge observed frequencies in length and age classes (discard catch)
 #' @param lbnd lower bounds of length classes
 #' @param ubnd upper bounds of length classes
 #' @param midpt mid points of length classes
@@ -11096,6 +11630,8 @@ GetInputsForPlotting_Cond_AL <- function(params, RefnceAges, MLL, DistnType, nSe
 #' # get data - 1 sex (or combined sexes)
 #' ObsRetCatchFreqAtLen = as.vector(Res$ObsRetCatchFreqAtLen) # 1 sex
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #' # # get data - 2 sexes
 #' # ObsRetCatchFreqAtLen <- data.frame(matrix(nrow = 2, ncol = length(midpt))) # 2 sex
 #' # colnames(ObsRetCatchFreqAtLen) <- midpt
@@ -11104,6 +11640,8 @@ GetInputsForPlotting_Cond_AL <- function(params, RefnceAges, MLL, DistnType, nSe
 #' # ObsRetCatchFreqAtLengthAndAge = array(c(unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem), unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Mal)),
 #' #                                       c(nTimeSteps, length(midpt), 2), dimnames=list(rownames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem),
 #' #                                                                                      colnames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem)))
+#' # ObsDiscCatchFreqAtLen = NA
+#' # ObsDiscCatchFreqAtLengthAndAge = NA
 #' # get params - 1 sex
 #' nSexes = 1
 #' InitFishMort = 0.3 # specify starting parameters
@@ -11124,7 +11662,8 @@ GetInputsForPlotting_Cond_AL <- function(params, RefnceAges, MLL, DistnType, nSe
 #' # InitCVSizeAtAge = 0.05
 #' # InitFishMort_logit = log(InitFishMort/(1-InitFishMort)) # logit transform (so F is always between 0 and 1)
 #' # params = c(InitFishMort_logit, log(c(InitL50, InitDelta, InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
 #' # Example with specified selectivity vector
 #' # Simulate data
@@ -11149,6 +11688,8 @@ GetInputsForPlotting_Cond_AL <- function(params, RefnceAges, MLL, DistnType, nSe
 #' # get data - 1 sex (or combined sexes)
 #' ObsRetCatchFreqAtLen = as.vector(Res$ObsRetCatchFreqAtLen) # 1 sex
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #' # get params - 1 sex
 #' nSexes = 1
 #' InitFishMort = 0.3 # specify starting parameters
@@ -11157,13 +11698,16 @@ GetInputsForPlotting_Cond_AL <- function(params, RefnceAges, MLL, DistnType, nSe
 #' InitCVSizeAtAge = 0.05
 #' InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' params = c(InitFishMort_logit, log(c(InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
+#'
 #' PlotAgeLengthCatchCurve_Cond_AL(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
-#'                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, MainLabel=NA,
-#'                                 xaxis_lab=NA, yaxis_lab=NA, xmax=40, xint=10, ymax=NA, yint=NA, FittedRes)
+#'                                 ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge, lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType,
+#'                                 NatMort, NatMort_sd, TimeStep, MainLabel=NA, xaxis_lab=NA, yaxis_lab=NA, xmax=40, xint=10, ymax=NA, yint=NA, FittedRes)
 #' @export
-PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                            ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                             lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, MainLabel,
                                             xaxis_lab, yaxis_lab, xmax, xint, ymax, yint, FittedRes) {
 
@@ -11173,7 +11717,8 @@ PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, 
   if (is.list(FittedRes)) {
     res =  FittedRes
   } else {
-    res=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+    res=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                              ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                               lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
   }
 
@@ -11183,20 +11728,32 @@ PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, 
   nLenCl = length(midpt)
 
   # get required inputs for plotting
-  Res = GetInputsForPlotting_Cond_AL(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+
+  Res = GetInputsForPlotting_Cond_AL(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                     ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                      lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, FittedRes)
 
 
   # calculate expected proportions at age, for each length class
   # single sex
   if (is.vector(ObsRetCatchFreqAtLen)) {
-    ObsCatchPropAgeAtLength = Res$ObsCatchPropAgeAtLength
+    ObsRetCatchPropAgeAtLength = Res$ObsRetCatchPropAgeAtLength
     ExpRetCatchPropIntAgeGivenLength = Res$ExpRetCatchPropIntAgeGivenLength
+    if (SelectivityType == 3) {
+      ObsDiscCatchPropAgeAtLength = Res$ObsDiscCatchPropAgeAtLength
+      ExpDiscCatchPropIntAgeGivenLength = Res$ExpDiscCatchPropIntAgeGivenLength
+    }
   } else {
-    ObsCatchPropAgeAtLength_Fem = Res$ObsCatchPropAgeAtLength_Fem
-    ObsCatchPropAgeAtLength_Mal = Res$ObsCatchPropAgeAtLength_Mal
+    ObsRetCatchPropAgeAtLength_Fem = Res$ObsRetCatchPropAgeAtLength_Fem
+    ObsRetCatchPropAgeAtLength_Mal = Res$ObsRetCatchPropAgeAtLength_Mal
     ExpRetCatchPropIntAgeGivenLength_Fem = Res$ExpRetCatchPropIntAgeGivenLength_Fem
     ExpRetCatchPropIntAgeGivenLength_Mal = Res$ExpRetCatchPropIntAgeGivenLength_Mal
+    if (SelectivityType == 3) {
+      ObsDiscCatchPropAgeAtLength_Fem = Res$ObsDiscCatchPropAgeAtLength_Fem
+      ObsDiscCatchPropAgeAtLength_Mal = Res$ObsDiscCatchPropAgeAtLength_Mal
+      ExpDiscCatchPropIntAgeGivenLength_Fem = Res$ExpDiscCatchPropIntAgeGivenLength_Fem
+      ExpDiscCatchPropIntAgeGivenLength_Mal = Res$ExpDiscCatchPropIntAgeGivenLength_Mal
+    }
   }
 
   if (is.na(xaxis_lab)) {
@@ -11220,10 +11777,10 @@ PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, 
     par(mfcol=c(3,3), mar=c(3.5,3.5,1,1), oma=c(1,1,1,0), tck=-0.03)
     k=0
     for (i in 1:nLenCl) {
-      if (sum(ObsCatchPropAgeAtLength[,i]>0)) {
+      if (sum(ObsRetCatchPropAgeAtLength[,i]>0)) {
         k=k+1
         if (k==10) k=1
-        plot(AgeClasses, ObsCatchPropAgeAtLength[,i], "p", main='', cex.main=1.0,
+        plot(AgeClasses, ObsRetCatchPropAgeAtLength[,i], "p", main='', cex.main=1.0,
              pch=16, cex=0.8, cex.main=0.8, xaxt = "n", yaxt = "n", xlab=NA,
              ylab=NA, frame=F, xlim=c(0,xmax), ylim=c(0,ymax), col="black")
         lines(AgeClasses, ExpRetCatchPropIntAgeGivenLength[,i], col="red")
@@ -11238,13 +11795,23 @@ PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, 
           mtext(xaxis_lab,las=1,side=1,line=3,adj=0.5, cex=0.8)
         }
         if (is.na(MainLabel)) {
-          MainLab=paste(lbnd[i],"-",ubnd[i],"mm,","n =",ObsRetCatchFreqAtLen[i])
+          if (SelectivityType != 3) MainLab=paste(lbnd[i],"-",ubnd[i],"mm,","n =",ObsRetCatchFreqAtLen[i])
+          if (SelectivityType == 3) MainLab=paste(lbnd[i],"-",ubnd[i],"mm,","n =",ObsRetCatchFreqAtLen[i] + ObsDiscCatchFreqAtLen[i])
         } else {
           MainLab=MainLabel
         }
         mtext(MainLab,las=1,side=3,line=0,adj=0.5, cex=0.6)
+
+        if (SelectivityType != 3) {
         legend("topright", legend=c("Obs","Exp"), lty="solid", lwd=c(-1,1),
                pch=c(16,-1), col=c("black","red"), bty='n', cex=0.8)
+        }
+        if (SelectivityType == 3) {
+          points(AgeClasses, ObsDiscCatchPropAgeAtLength[,i], col="darkgrey")
+          lines(AgeClasses, ExpDiscCatchPropIntAgeGivenLength[,i], col="darkorange")
+          legend("topright", legend=c("Obs-ret","Exp-ret","Obs-disc","Exp-disc"), lty="solid", lwd=c(-1,1,-1,1),
+                 pch=c(16,-1,16,-1), col=c("black","red","darkgrey","darkorange"), bty='n', cex=0.8)
+        }
       }
     }
   } else {
@@ -11253,10 +11820,10 @@ PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, 
     par(mfcol=c(3,3), mar=c(3.5,3.5,1,1), oma=c(1,1,1,0), tck=-0.03)
     k=0
     for (i in 1:nLenCl) {
-      if (sum(ObsCatchPropAgeAtLength_Fem[,i]>0)) {
+      if (sum(ObsRetCatchPropAgeAtLength_Fem[,i]>0)) {
         k=k+1
         if (k==10) k=1
-        plot(AgeClasses, ObsCatchPropAgeAtLength_Fem[,i], "p", main='', cex.main=1.0,
+        plot(AgeClasses, ObsRetCatchPropAgeAtLength_Fem[,i], "p", main='', cex.main=1.0,
              pch=16, cex=0.8, cex.main=0.8, xaxt = "n", yaxt = "n", xlab=NA,
              ylab=NA, frame=F, xlim=c(0,xmax), ylim=c(0,ymax), col="black")
         lines(AgeClasses, ExpRetCatchPropIntAgeGivenLength_Fem[,i], col="red")
@@ -11271,23 +11838,34 @@ PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, 
           mtext(xaxis_lab,las=1,side=1,line=3,adj=0.5, cex=0.8)
         }
         if (is.na(MainLabel)) {
-          MainLab=paste(lbnd[i],"-",ubnd[i],"mm,","n =",ObsRetCatchFreqAtLen[1,i])
+          if (SelectivityType != 3) MainLab=paste(lbnd[i],"-",ubnd[i],"mm,","n =",ObsRetCatchFreqAtLen[1,i])
+          if (SelectivityType == 3) MainLab=paste(lbnd[i],"-",ubnd[i],"mm,","n =",ObsRetCatchFreqAtLen[1,i] + ObsDiscCatchFreqAtLen[1,i])
+
         } else {
           MainLab=MainLabel
         }
         mtext(MainLab,las=1,side=3,line=0,adj=0.5, cex=0.6)
-        legend("topright", legend=c("Fem_Obs","Fem_Exp"), lty="solid", lwd=c(-1,1),
-               pch=c(16,-1), col=c("black","red"), bty='n', cex=0.8)
+
+        if (SelectivityType != 3) {
+          legend("topright", legend=c("Fem_Obs","Fem_Exp"), lty="solid", lwd=c(-1,1),
+                 pch=c(16,-1), col=c("black","red"), bty='n', cex=0.8)
+        }
+        if (SelectivityType == 3) {
+          points(AgeClasses, ObsDiscCatchPropAgeAtLength_Fem[,i], col="darkgrey")
+          lines(AgeClasses, ExpDiscCatchPropIntAgeGivenLength_Fem[,i], col="darkorange")
+          legend("topright", legend=c("Obs-ret","Exp-ret","Obs-disc","Exp-disc"), lty="solid", lwd=c(-1,1,-1,1),
+                 pch=c(16,-1,16,-1), col=c("black","red","darkgrey","darkorange"), bty='n', cex=0.8)
+        }
       }
     }
     # males
     par(mfcol=c(3,3), mar=c(3.5,3.5,1,1), oma=c(1,1,1,0), tck=-0.03)
     k=0
     for (i in 1:nLenCl) {
-      if (sum(ObsCatchPropAgeAtLength_Mal[,i]>0)) {
+      if (sum(ObsRetCatchPropAgeAtLength_Mal[,i]>0)) {
         k=k+1
         if (k==10) k=1
-        plot(AgeClasses, ObsCatchPropAgeAtLength_Mal[,i], "p", main='', cex.main=1.0,
+        plot(AgeClasses, ObsRetCatchPropAgeAtLength_Mal[,i], "p", main='', cex.main=1.0,
              pch=16, cex=0.8, cex.main=0.8, xaxt = "n", yaxt = "n", xlab=NA,
              ylab=NA, frame=F, xlim=c(0,xmax), ylim=c(0,ymax), col="black")
         lines(AgeClasses, ExpRetCatchPropIntAgeGivenLength_Mal[,i], col="blue")
@@ -11302,13 +11880,23 @@ PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, 
           mtext(xaxis_lab,las=1,side=1,line=3,adj=0.5, cex=0.8)
         }
         if (is.na(MainLabel)) {
-          MainLab=paste(lbnd[i],"-",ubnd[i],"mm,","n =",ObsRetCatchFreqAtLen[2,i])
+          if (SelectivityType != 3) MainLab=paste(lbnd[i],"-",ubnd[i],"mm,","n =",ObsRetCatchFreqAtLen[2,i])
+          if (SelectivityType == 3) MainLab=paste(lbnd[i],"-",ubnd[i],"mm,","n =",ObsRetCatchFreqAtLen[2,i] + ObsDiscCatchFreqAtLen[2,i])
         } else {
           MainLab=MainLabel
         }
         mtext(MainLab,las=1,side=3,line=0,adj=0.5, cex=0.6)
-        legend("topright", legend=c("Mal_Obs","Mal_Exp"), lty="solid", lwd=c(-1,1),
-               pch=c(16,-1), col=c("black","blue"), bty='n', cex=0.8)
+
+        if (SelectivityType != 3) {
+          legend("topright", legend=c("Mal_Obs","Mal_Exp"), lty="solid", lwd=c(-1,1),
+                 pch=c(16,-1), col=c("black","blue"), bty='n', cex=0.8)
+        }
+        if (SelectivityType == 3) {
+          points(AgeClasses, ObsDiscCatchPropAgeAtLength_Mal[,i], col="darkgrey")
+          lines(AgeClasses, ExpDiscCatchPropIntAgeGivenLength_Mal[,i], col="blue")
+          legend("topright", legend=c("Obs-ret","Exp-ret","Obs-disc","Exp-disc"), lty="solid", lwd=c(-1,1,-1,1),
+                 pch=c(16,-1,16,-1), col=c("black","blue","darkgrey","purple"), bty='n', cex=0.8)
+        }
       }
     }
   }
@@ -11332,8 +11920,10 @@ PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, 
 #' @param nSexes 1 or 2 (for estimating growth parameters)
 #' @param GrowthCurveType 1=von Bertalanffy, 2=Schnute
 #' @param SelectivityType 1=selectivity inputted as vector, 2=logistic selectivity params,  3=logistic selectivity + retention params
-#' @param ObsRetCatchFreqAtLen observed frequencies in length classes
-#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes
+#' @param ObsRetCatchFreqAtLen observed frequencies in length classes (retained catch)
+#' @param ObsRetCatchFreqAtLengthAndAge observed frequencies in length and age classes (retained catch)
+#' @param ObsDiscCatchFreqAtLen observed frequencies in length classes (discard catch)
+#' @param ObsDiscCatchFreqAtLengthAndAge observed frequencies in length and age classes (discard catch)
 #' @param lbnd lower bounds of length classes
 #' @param ubnd upper bounds of length classes
 #' @param midpt mid points of length classes
@@ -11403,6 +11993,8 @@ PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, 
 #' # get data - 1 sex (or combined sexes)
 #' ObsRetCatchFreqAtLen = as.vector(Res$ObsRetCatchFreqAtLen) # 1 sex
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #' # # get data - 2 sexes
 #' # ObsRetCatchFreqAtLen <- data.frame(matrix(nrow = 2, ncol = length(midpt))) # 2 sex
 #' # colnames(ObsRetCatchFreqAtLen) <- midpt
@@ -11411,6 +12003,8 @@ PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, 
 #' # ObsRetCatchFreqAtLengthAndAge = array(c(unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem), unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Mal)),
 #' #                                       c(nTimeSteps, length(midpt), 2), dimnames=list(rownames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem),
 #' #                                                                                      colnames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem)))
+#' # ObsDiscCatchFreqAtLen = NA
+#' # ObsDiscCatchFreqAtLengthAndAge = NA
 #' # get params - 1 sex
 #' nSexes = 1
 #' InitFishMort = 0.3 # specify starting parameters
@@ -11431,7 +12025,8 @@ PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, 
 #' # InitCVSizeAtAge = 0.05
 #' # InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' # params = c(InitFishMort_logit, log(c(InitL50, InitDelta, InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
 #' # Example with specified selectivity vector
 #' # Simulate data
@@ -11456,6 +12051,8 @@ PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, 
 #' # get data - 1 sex (or combined sexes)
 #' ObsRetCatchFreqAtLen = as.vector(Res$ObsRetCatchFreqAtLen) # 1 sex
 #' ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+#' ObsDiscCatchFreqAtLen = NA
+#' ObsDiscCatchFreqAtLengthAndAge = NA
 #' # get params - 1 sex
 #' nSexes = 1
 #' InitFishMort = 0.3 # specify starting parameters
@@ -11464,15 +12061,18 @@ PlotAgeLengthCatchCurve_Cond_AL <- function(params, RefnceAges, MLL, DistnType, 
 #' InitCVSizeAtAge = 0.05
 #' InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 #' params = c(InitFishMort_logit, log(c(InitLinf, InitvbK, InitCVSizeAtAge)))
-#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+#' FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+#'                                                 ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
 #'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
 #'
 #' PlotAgeLengthCatchCurve_Pears_Resid(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
-#'                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, MainLabel=NA,
-#'                                                 xaxis_lab=NA, yaxis_lab=NA, xmin=NA, xmax=NA, xint=NA, ymin=NA, ymax=NA, yint=NA, CircleScale=5, MinLenClFreq=10, ShowLegend=T, FittedRes)
+#'                                     ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,, lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort,
+#'                                     NatMort_sd, TimeStep, MainLabel=NA, xaxis_lab=NA, yaxis_lab=NA, xmin=NA, xmax=NA, xint=NA, ymin=NA, ymax=NA, yint=NA, CircleScale=5,
+#'                                     MinLenClFreq=10, ShowLegend=T, FittedRes)
 #'
 #' @export
-PlotAgeLengthCatchCurve_Pears_Resid <- function(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+PlotAgeLengthCatchCurve_Pears_Resid <- function(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                                ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, MainLabel,
                                                 xaxis_lab, yaxis_lab, xmin, xmax, xint, ymin, ymax, yint, CircleScale, MinLenClFreq, ShowLegend, FittedRes) {
 
@@ -11483,61 +12083,113 @@ PlotAgeLengthCatchCurve_Pears_Resid <- function(params, RefnceAges, MLL, DistnTy
   nLenCl = length(midpt)
 
   # get required inputs for plotting
-  Res = GetInputsForPlotting_Cond_AL(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+  Res = GetInputsForPlotting_Cond_AL(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                     ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                      lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, FittedRes)
 
   # calculate expected proportions at age, for each length class
   # single sex
   if (is.vector(ObsRetCatchFreqAtLen)) {
-    ObsCatchPropAgeAtLength = Res$ObsCatchPropAgeAtLength
+    ObsRetCatchPropAgeAtLength = Res$ObsRetCatchPropAgeAtLength
     ObsRetCatchFreqAtLengthAndIntAge = Res$ObsRetCatchFreqAtLengthAndIntAge
     ExpRetCatchPropIntAgeGivenLength = Res$ExpRetCatchPropIntAgeGivenLength
+    if (SelectivityType == 3) { # gear sel and retention
+      ObsDiscCatchPropAgeAtLength = Res$ObsDiscCatchPropAgeAtLength
+      ObsDiscCatchFreqAtLengthAndIntAge = Res$ObsDiscCatchFreqAtLengthAndIntAge
+      ExpDiscCatchPropIntAgeGivenLength = Res$ExpDiscCatchPropIntAgeGivenLength
+    }
   } else {
-    ObsCatchPropAgeAtLength_Fem = Res$ObsCatchPropAgeAtLength_Fem
-    ObsCatchPropAgeAtLength_Mal = Res$ObsCatchPropAgeAtLength_Mal
+    ObsRetCatchPropAgeAtLength_Fem = Res$ObsRetCatchPropAgeAtLength_Fem
+    ObsRetCatchPropAgeAtLength_Mal = Res$ObsRetCatchPropAgeAtLength_Mal
     ObsRetCatchFreqAtLengthAndIntAge_Fem = Res$ObsRetCatchFreqAtLengthAndIntAge_Fem
     ObsRetCatchFreqAtLengthAndIntAge_Mal = Res$ObsRetCatchFreqAtLengthAndIntAge_Mal
     ExpRetCatchPropIntAgeGivenLength_Fem = Res$ExpRetCatchPropIntAgeGivenLength_Fem
     ExpRetCatchPropIntAgeGivenLength_Mal = Res$ExpRetCatchPropIntAgeGivenLength_Mal
+    if (SelectivityType == 3) { # gear sel and retention
+      ObsDiscCatchPropAgeAtLength_Fem = Res$ObsDiscCatchPropAgeAtLength_Fem
+      ObsDiscCatchPropAgeAtLength_Mal = Res$ObsDiscCatchPropAgeAtLength_Mal
+      ObsDiscCatchFreqAtLengthAndIntAge_Fem = Res$ObsDiscCatchFreqAtLengthAndIntAge_Fem
+      ObsDiscCatchFreqAtLengthAndIntAge_Mal = Res$ObsDiscCatchFreqAtLengthAndIntAge_Mal
+      ExpDiscCatchPropIntAgeGivenLength_Fem = Res$ExpDiscCatchPropIntAgeGivenLength_Fem
+      ExpDiscCatchPropIntAgeGivenLength_Mal = Res$ExpDiscCatchPropIntAgeGivenLength_Mal
+    }
   }
 
   # calculate the Pearson residuals (for a multinomial distribution)
-  # single sex - Pearson residuals
-  if (is.vector(ObsRetCatchFreqAtLen)) {
-    PearResid <- data.frame(matrix(nrow = nAgeCl, ncol = nLenCl))
-    colnames(PearResid) <- midpt
+
+  if (is.vector(ObsRetCatchFreqAtLen)) {  # single sex
+    RetPearResid <- data.frame(matrix(nrow = nAgeCl, ncol = nLenCl))
+    colnames(RetPearResid) <- midpt
     for (i in 1:nLenCl) {
-      PearResid[,i]=0
+      RetPearResid[,i]=0
       if (sum(ObsRetCatchFreqAtLengthAndIntAge[,i]) > 1) {
-        Prop_Resid = (ObsCatchPropAgeAtLength[,i] - ExpRetCatchPropIntAgeGivenLength[,i])
+        Prop_Resid = (ObsRetCatchPropAgeAtLength[,i] - ExpRetCatchPropIntAgeGivenLength[,i])
         Prop_Var = sqrt(ExpRetCatchPropIntAgeGivenLength[,i]*(1-ExpRetCatchPropIntAgeGivenLength[,i]) /
                           sum(ObsRetCatchFreqAtLengthAndIntAge[,i]))
         Prop_Var[which(Prop_Var<=0.01)]=0.01
-        PearResid[,i] = Prop_Resid / Prop_Var
+        RetPearResid[,i] = Prop_Resid / Prop_Var
       }
     }
-  } else {
 
-    PearResid_Fem <- data.frame(matrix(nrow = nAgeCl, ncol = nLenCl))
-    colnames(PearResid_Fem) <- midpt
-    PearResid_Mal <- PearResid_Fem
+    if (SelectivityType == 3) { # gear sel and retention
+      DiscPearResid <- data.frame(matrix(nrow = nAgeCl, ncol = nLenCl))
+      colnames(DiscPearResid) <- midpt
+      for (i in 1:nLenCl) {
+        DiscPearResid[,i]=0
+        if (sum(ObsDiscCatchFreqAtLengthAndIntAge[,i]) > 1) {
+          Prop_Resid = (ObsDiscCatchPropAgeAtLength[,i] - ExpDiscCatchPropIntAgeGivenLength[,i])
+          Prop_Var = sqrt(ExpDiscCatchPropIntAgeGivenLength[,i]*(1-ExpDiscCatchPropIntAgeGivenLength[,i]) /
+                            sum(ObsDiscCatchFreqAtLengthAndIntAge[,i]))
+          Prop_Var[which(Prop_Var<=0.01)]=0.01
+          DiscPearResid[,i] = Prop_Resid / Prop_Var
+        }
+      }
+    }
+
+  } else {  # separate sex
+
+    RetPearResid_Fem <- data.frame(matrix(nrow = nAgeCl, ncol = nLenCl))
+    colnames(RetPearResid_Fem) <- midpt
+    RetPearResid_Mal <- RetPearResid_Fem
     for (i in 1:nLenCl) {
-      PearResid_Fem[,i] = 0; PearResid_Mal[,i] = 0;
+      RetPearResid_Fem[,i] = 0; RetPearResid_Mal[,i] = 0;
       if (sum(ObsRetCatchFreqAtLengthAndIntAge_Fem[,i]) > 1) {
-        Prop_Resid = (ObsCatchPropAgeAtLength_Fem[,i] - ExpRetCatchPropIntAgeGivenLength_Fem[,i])
+        Prop_Resid = (ObsRetCatchPropAgeAtLength_Fem[,i] - ExpRetCatchPropIntAgeGivenLength_Fem[,i])
         Prop_Var = sqrt(ExpRetCatchPropIntAgeGivenLength_Fem[,i]*(1-ExpRetCatchPropIntAgeGivenLength_Fem[,i]) /
                           sum(ObsRetCatchFreqAtLengthAndIntAge_Fem[,i]))
         Prop_Var[which(Prop_Var<=0.01)]=0.01
-        PearResid_Fem[,i] = Prop_Resid / Prop_Var
+        RetPearResid_Fem[,i] = Prop_Resid / Prop_Var
       }
       if (sum(ObsRetCatchFreqAtLengthAndIntAge_Mal[,i]) > 1) {
-        Prop_Resid = (ObsCatchPropAgeAtLength_Mal[,i] - ExpRetCatchPropIntAgeGivenLength_Mal[,i])
+        Prop_Resid = (ObsRetCatchPropAgeAtLength_Mal[,i] - ExpRetCatchPropIntAgeGivenLength_Mal[,i])
         Prop_Var = sqrt(ExpRetCatchPropIntAgeGivenLength_Mal[,i]*(1-ExpRetCatchPropIntAgeGivenLength_Mal[,i]) /
                           sum(ObsRetCatchFreqAtLengthAndIntAge_Mal[,i]))
         Prop_Var[which(Prop_Var<=0.01)]=0.01
-        PearResid_Mal[,i] = Prop_Resid / Prop_Var
+        RetPearResid_Mal[,i] = Prop_Resid / Prop_Var
       }
+    }
 
+    if (SelectivityType == 3) { # gear sel and retention
+      DiscPearResid_Fem <- data.frame(matrix(nrow = nAgeCl, ncol = nLenCl))
+      colnames(DiscPearResid_Fem) <- midpt
+      DiscPearResid_Mal <- DiscPearResid_Fem
+      for (i in 1:nLenCl) {
+        DiscPearResid_Fem[,i] = 0; DiscPearResid_Mal[,i] = 0;
+        if (sum(ObsDiscCatchFreqAtLengthAndIntAge_Fem[,i]) > 1) {
+          Prop_Resid = (ObsDiscCatchPropAgeAtLength_Fem[,i] - ExpDiscCatchPropIntAgeGivenLength_Fem[,i])
+          Prop_Var = sqrt(ExpDiscCatchPropIntAgeGivenLength_Fem[,i]*(1-ExpDiscCatchPropIntAgeGivenLength_Fem[,i]) /
+                            sum(ObsDiscCatchFreqAtLengthAndIntAge_Fem[,i]))
+          Prop_Var[which(Prop_Var<=0.01)]=0.01
+          DiscPearResid_Fem[,i] = Prop_Resid / Prop_Var
+        }
+        if (sum(ObsDiscCatchFreqAtLengthAndIntAge_Mal[,i]) > 1) {
+          Prop_Resid = (ObsDiscCatchPropAgeAtLength_Mal[,i] - ExpDiscCatchPropIntAgeGivenLength_Mal[,i])
+          Prop_Var = sqrt(ExpDiscCatchPropIntAgeGivenLength_Mal[,i]*(1-ExpDiscCatchPropIntAgeGivenLength_Mal[,i]) /
+                            sum(ObsDiscCatchFreqAtLengthAndIntAge_Mal[,i]))
+          Prop_Var[which(Prop_Var<=0.01)]=0.01
+          DiscPearResid_Mal[,i] = Prop_Resid / Prop_Var
+        }
+      }
     }
   }
 
@@ -11561,25 +12213,49 @@ PlotAgeLengthCatchCurve_Pears_Resid <- function(params, RefnceAges, MLL, DistnTy
     for (i in 1:nLenCl) {
       if (sum(ObsRetCatchFreqAtLengthAndIntAge[,i])>MinLenClFreq) {
         for (k in 1:MaxAge) {
-          CircleSize = CircleScale * abs(PearResid[k,i])
+          CircleSize = CircleScale * abs(RetPearResid[k,i])
           # positive residuals
-          if (PearResid[k,i] > 0) {
+          if (RetPearResid[k,i] > 0) {
             symbols(midpt[i],k,circles=CircleSize,bg="blue",lwd=1.5,inches=F, add=T)
           }
           # negative residuals
-          if (PearResid[k,i] < 0) {
+          if (RetPearResid[k,i] < 0) {
             symbols(midpt[i],k,circles=CircleSize,bg="red",lwd=1.5,inches=F, add=T)
           }
         }
       }
+
+      if (SelectivityType == 3) { # gear sel and retention
+        if (sum(ObsDiscCatchFreqAtLengthAndIntAge[,i])>MinLenClFreq) {
+          for (k in 1:MaxAge) {
+            CircleSize = CircleScale * abs(DiscPearResid[k,i])
+            # positive residuals
+            if (DiscPearResid[k,i] > 0) {
+              symbols(midpt[i],k,circles=CircleSize,bg="purple",lwd=1.5,inches=F, add=T)
+            }
+            # negative residuals
+            if (DiscPearResid[k,i] < 0) {
+              symbols(midpt[i],k,circles=CircleSize,bg="darkorange",lwd=1.5,inches=F, add=T)
+            }
+          }
+        }
+      }
+
+
     }
     mtext(yaxis_lab,side=2,cex=1.2,line=2.5, las=3)
     mtext(xaxis_lab,side=1,cex=1.2,line=2.5)
     AddAxesAndTickLabelsToPlot(xmin, xmax, xint, ymin, ymax, yint,
                                cexval=NA, cexaxisval=NA, lwdval=NA, lineval=NA, lasval=NA)
     if (ShowLegend == T) {
-      legend("bottomright", legend=c("+ve resid.","-ve resid."), inset=c(0.13,0),
-             cex=0.8, bty="n", seg.len = 0, pch=16, border=T, col=c("blue","red"))
+      if (SelectivityType != 3) {
+        legend("bottomright", legend=c("+ve resid.","-ve resid."), inset=c(0.13,0),
+               cex=0.8, bty="n", seg.len = 0, pch=16, border=T, col=c("blue","red"))
+      }
+      if (SelectivityType == 3) { # gear sel and retention
+        legend("bottomright", legend=c("Ret +ve resid","Ret -ve resid","Disc +ve resid","Disc -ve resid"), inset=c(0.13,0,0.13,0),
+               cex=0.8, bty="n", seg.len = 0, pch=16, border=T, col=c("blue","red","purple","darkorange"))
+      }
     }
   } else {
 
@@ -11589,14 +12265,30 @@ PlotAgeLengthCatchCurve_Pears_Resid <- function(params, RefnceAges, MLL, DistnTy
     for (i in 1:nLenCl) {
       if (sum(ObsRetCatchFreqAtLengthAndIntAge_Fem[,i])>MinLenClFreq) {
         for (k in 1:MaxAge) {
-          CircleSize = CircleScale * abs(PearResid_Fem[k,i])
+          CircleSize = CircleScale * abs(RetPearResid_Fem[k,i])
           # positive residuals
-          if (PearResid_Fem[k,i] > 0) {
-            symbols(midpt[i],k,circles=CircleSize,bg="orange",lwd=1.5,inches=F, add=T)
+          if (RetPearResid_Fem[k,i] > 0) {
+            symbols(midpt[i],k,circles=CircleSize,bg="blue",lwd=1.5,inches=F, add=T)
           }
           # negative residuals
-          if (PearResid_Fem[k,i] < 0) {
+          if (RetPearResid_Fem[k,i] < 0) {
             symbols(midpt[i],k,circles=CircleSize,bg="red",lwd=1.5,inches=F, add=T)
+          }
+        }
+      }
+
+      if (SelectivityType == 3) { # gear sel and retention
+        if (sum(ObsDiscCatchFreqAtLengthAndIntAge_Fem[,i])>MinLenClFreq) {
+          for (k in 1:MaxAge) {
+            CircleSize = CircleScale * abs(DiscPearResid_Fem[k,i])
+            # positive residuals
+            if (DiscPearResid_Fem[k,i] > 0) {
+              symbols(midpt[i],k,circles=CircleSize,bg="purple",lwd=1.5,inches=F, add=T)
+            }
+            # negative residuals
+            if (DiscPearResid_Fem[k,i] < 0) {
+              symbols(midpt[i],k,circles=CircleSize,bg="darkorange",lwd=1.5,inches=F, add=T)
+            }
           }
         }
       }
@@ -11606,8 +12298,14 @@ PlotAgeLengthCatchCurve_Pears_Resid <- function(params, RefnceAges, MLL, DistnTy
     AddAxesAndTickLabelsToPlot(xmin, xmax, xint, ymin, ymax, yint,
                                cexval=NA, cexaxisval=NA, lwdval=NA, lineval=NA, lasval=NA)
     if (ShowLegend == T) {
+      if (SelectivityType != 3) {
       legend("bottomright", legend=c("Fem. +ve resid.","Fem. -ve resid."), inset=c(0.13,0),
-             cex=0.8, bty="n", seg.len = 0, pch=16, border=T, col=c("orange","red"))
+             cex=0.8, bty="n", seg.len = 0, pch=16, border=T, col=c("blue","red"))
+      }
+      if (SelectivityType == 3) { # gear sel and retention
+        legend("bottomright", legend=c("RetFem +ve resid","RetFem -ve resid","DiscFem +ve resid","DiscFem -ve resid"), inset=c(0.13,0,0.13,0),
+               cex=0.8, bty="n", seg.len = 0, pch=16, border=T, col=c("blue","red","purple","darkorange"))
+      }
     }
 
     # males
@@ -11616,25 +12314,48 @@ PlotAgeLengthCatchCurve_Pears_Resid <- function(params, RefnceAges, MLL, DistnTy
     for (i in 1:nLenCl) {
       if (sum(ObsRetCatchFreqAtLengthAndIntAge_Mal[,i])>MinLenClFreq) {
         for (k in 1:MaxAge) {
-          CircleSize = CircleScale * abs(PearResid_Mal[k,i])
+          CircleSize = CircleScale * abs(RetPearResid_Mal[k,i])
           # positive residuals
-          if (PearResid_Mal[k,i] > 0) {
-            symbols(midpt[i],k,circles=CircleSize,bg="orange",lwd=1.5,inches=F, add=T)
+          if (RetPearResid_Mal[k,i] > 0) {
+            symbols(midpt[i],k,circles=CircleSize,bg="blue",lwd=1.5,inches=F, add=T)
           }
           # negative residuals
-          if (PearResid_Mal[k,i] < 0) {
-            symbols(midpt[i],k,circles=CircleSize,bg="blue",lwd=1.5,inches=F, add=T)
+          if (RetPearResid_Mal[k,i] < 0) {
+            symbols(midpt[i],k,circles=CircleSize,bg="red",lwd=1.5,inches=F, add=T)
           }
         }
       }
+
+      if (SelectivityType == 3) { # gear sel and retention
+        if (sum(ObsDiscCatchFreqAtLengthAndIntAge_Mal[,i])>MinLenClFreq) {
+          for (k in 1:MaxAge) {
+            CircleSize = CircleScale * abs(DiscPearResid_Mal[k,i])
+            # positive residuals
+            if (DiscPearResid_Mal[k,i] > 0) {
+              symbols(midpt[i],k,circles=CircleSize,bg="purple",lwd=1.5,inches=F, add=T)
+            }
+            # negative residuals
+            if (DiscPearResid_Mal[k,i] < 0) {
+              symbols(midpt[i],k,circles=CircleSize,bg="darkorange",lwd=1.5,inches=F, add=T)
+            }
+          }
+        }
+      }
+
     }
     mtext(yaxis_lab,side=2,cex=1.2,line=2.5, las=3)
     mtext(xaxis_lab,side=1,cex=1.2,line=2.5)
     AddAxesAndTickLabelsToPlot(xmin, xmax, xint, ymin, ymax, yint,
                                cexval=NA, cexaxisval=NA, lwdval=NA, lineval=NA, lasval=NA)
     if (ShowLegend == T) {
-      legend("bottomright", legend=c("Mal. +ve resid.","Mal. -ve resid."), inset=c(0.13,0),
-             cex=0.8, bty="n", seg.len = 0, pch=16, border=T, col=c("orange","blue"))
+      if (SelectivityType != 3) {
+        legend("bottomright", legend=c("Mal. +ve resid.","Mal. -ve resid."), inset=c(0.13,0),
+               cex=0.8, bty="n", seg.len = 0, pch=16, border=T, col=c("blue","red"))
+      }
+      if (SelectivityType == 3) { # gear sel and retention
+        legend("bottomright", legend=c("RetMal +ve resid","RetMal -ve resid","DiscMal +ve resid","DiscMal -ve resid"), inset=c(0.13,0,0.13,0),
+               cex=0.8, bty="n", seg.len = 0, pch=16, border=T, col=c("blue","red","purple","darkorange"))
+      }
     }
   }
 }
@@ -12462,17 +13183,17 @@ GetParamEst_LogisticCatchCurve <- function (params, SelDeltaVal, ses, nSexes, Di
   EstNatMort = NA
   EstTheta = NA
   EstFMort = ci_exp(params[1], ses[1])
-  if (NatMortType == 1) {
+
+  if (NatMortType == 1) { # deterministic
     if (nSexes == 1) {
       EstSelA50 = ci_exp(params[2], ses[2])
-      if (!is.na(SelDeltaVal)) {  # change here !!!
+      if (!is.na(SelDeltaVal)) {  # fixed slope
         EstSelA95 = EstSelA50[1] + SelDeltaVal
         EstSelDelta = c(SelDeltaVal,NA,NA)
-      } else {
+      } else {   # estimated slope
         EstSelDelta = ci_exp(params[3], ses[3])
         EstSelA95 = EstSelA50[1] + EstSelDelta[1]
       }
-
       if (DistnType == 1) {
         ParamEst = t(data.frame(FMort = round(EstFMort, 3), SelA50 = round(EstSelA50, 3), EstSelDelta = round(EstSelDelta, 3)))
       }
@@ -12486,10 +13207,17 @@ GetParamEst_LogisticCatchCurve <- function (params, SelDeltaVal, ses, nSexes, Di
     if (nSexes == 2) {
       EstSelA50_1 = ci_exp(params[2], ses[2])
       EstSelA50_2 = ci_exp(params[3], ses[3])
-      EstSelDelta_1 = ci_exp(params[4], ses[4])
-      EstSelDelta_2 = ci_exp(params[5], ses[5])
-      EstSelA95_1 = EstSelA50_1 + EstSelDelta_1
-      EstSelA95_2 = EstSelA50_2 + EstSelDelta_2
+      if (!is.na(SelDeltaVal)) {  # fixed slope
+        EstSelA95_1 = EstSelA50_1[1] + SelDeltaVal
+        EstSelA95_2 = EstSelA50_2[1] + SelDeltaVal
+        EstSelDelta_1 = c(SelDeltaVal,NA,NA)
+        EstSelDelta_2 = c(SelDeltaVal,NA,NA)
+      } else { # estimated slope
+        EstSelDelta_1 = ci_exp(params[4], ses[4])
+        EstSelDelta_2 = ci_exp(params[5], ses[5])
+        EstSelA95_1 = EstSelA50_1[1] + EstSelDelta_1[1]
+        EstSelA95_2 = EstSelA50_2[1] + EstSelDelta_2[1]
+      }
       if (DistnType == 1) {
         ParamEst = t(data.frame(FMort = round(EstFMort, 3), SelA50_1 = round(EstSelA50_1, 3), SelA50_2 = round(EstSelA50_2, 3),
                                 EstSelDelta_1 = round(EstSelDelta_1, 3), EstSelDelta_2 = round(EstSelDelta_2, 3)))
@@ -12502,18 +13230,19 @@ GetParamEst_LogisticCatchCurve <- function (params, SelDeltaVal, ses, nSexes, Di
       }
     }
   }
-  if (NatMortType == 2) {
+  if (NatMortType == 2) { # with error
     EstNatMort = ci_exp(params[2], ses[2])
     if (nSexes == 1) {
       EstSelA50 = ci_exp(params[3], ses[3])
 
-      if (!is.na(SelDeltaVal)) {  # change here !!!
+      if (!is.na(SelDeltaVal)) {  # fixed slope
         EstSelA95 = EstSelA50[1] + SelDeltaVal
         EstSelDelta = c(SelDeltaVal,NA,NA)
-      } else {
+      } else { # estimated slope
         EstSelDelta = ci_exp(params[4], ses[4])
         EstSelA95 = EstSelA50[1] + EstSelDelta[1]
       }
+
       if (DistnType == 1) {
         EstTheta = NA
         ParamEst = t(data.frame(FMort = round(EstFMort, 3), NatMort = round(EstNatMort, 3), SelA50 = round(EstSelA50, 3), EstSelDelta = round(EstSelDelta, 3)))
@@ -12528,8 +13257,18 @@ GetParamEst_LogisticCatchCurve <- function (params, SelDeltaVal, ses, nSexes, Di
     if (nSexes == 2) {
       EstSelA50_1 = ci_exp(params[3], ses[3])
       EstSelA50_2 = ci_exp(params[4], ses[4])
-      EstSelDelta_1 = ci_exp(params[5], ses[5])
-      EstSelDelta_2 = ci_exp(params[6], ses[6])
+
+      if (!is.na(SelDeltaVal)) {  # fixed slope
+        EstSelA95_1 = EstSelA50_1[1] + SelDeltaVal
+        EstSelA95_2 = EstSelA50_2[1] + SelDeltaVal
+        EstSelDelta_1 = c(SelDeltaVal,NA,NA)
+        EstSelDelta_2 = c(SelDeltaVal,NA,NA)
+      } else {  # estimated slope
+        EstSelDelta_1 = ci_exp(params[5], ses[5])
+        EstSelDelta_2 = ci_exp(params[6], ses[6])
+        EstSelA95_1 = EstSelA50_1[1] + EstSelDelta_1[1]
+        EstSelA95_2 = EstSelA50_2[1] + EstSelDelta_2[1]
+      }
       EstSelA95_1 = EstSelA50_1 + EstSelDelta_1
       EstSelA95_2 = EstSelA50_2 + EstSelDelta_2
       if (DistnType == 1) {
@@ -12659,9 +13398,9 @@ GetResampResults_LogisticCatchCurve <- function (params, vcov.params, SelDeltaVa
     EstZMort.sim = FMort.sim + NatMort
     if (nSexes == 1) {
       SelA50.sim[1, ] = exp(sims[, 2])
-      if (!is.na(SelDeltaVal)) {  # change here !!!
+      if (!is.na(SelDeltaVal)) {  # fixed slope
         SelDelta.sim[1, ] = SelDeltaVal
-      } else {
+      } else {   # estimated slope
         SelDelta.sim[1, ] = exp(sims[, 3])
       }
       SelA95.sim[1, ] = SelA50.sim[1, ] + SelDelta.sim[1, ]
@@ -12676,11 +13415,17 @@ GetResampResults_LogisticCatchCurve <- function (params, vcov.params, SelDeltaVa
       }
     }
     if (nSexes == 2) {
+
       SelA50.sim[1, ] = exp(sims[, 2])
-      SelDelta.sim[1, ] = exp(sims[, 4])
-      SelA95.sim[1, ] = SelA50.sim[1, ] + SelDelta.sim[1, ]
       SelA50.sim[2, ] = exp(sims[, 3])
-      SelDelta.sim[2, ] = exp(sims[, 5])
+      if (!is.na(SelDeltaVal)) {  # fixed slope
+        SelDelta.sim[1, ] = SelDeltaVal
+        SelDelta.sim[2, ] = SelDeltaVal
+      } else {  # estimated slope
+        SelDelta.sim[1, ] = exp(sims[, 4])
+        SelDelta.sim[2, ] = exp(sims[, 5])
+      }
+      SelA95.sim[1, ] = SelA50.sim[1, ] + SelDelta.sim[1, ]
       SelA95.sim[2, ] = SelA50.sim[2, ] + SelDelta.sim[2, ]
       if (DistnType == 1) {
         ParamSims = data.frame(FMort.sim = FMort.sim,
@@ -12700,7 +13445,7 @@ GetResampResults_LogisticCatchCurve <- function (params, vcov.params, SelDeltaVa
     EstZMort.sim = FMort.sim + NatMort.sim
     if (nSexes == 1) {
       SelA50.sim[1, ] = exp(sims[, 3])
-      if (!is.na(SelDeltaVal)) {  # change here !!!
+      if (!is.na(SelDeltaVal)) {  # fixed slope
         SelDelta.sim[1, ] = SelDeltaVal
       } else {
         SelDelta.sim[1, ] = exp(sims[, 4])
@@ -12718,14 +13463,19 @@ GetResampResults_LogisticCatchCurve <- function (params, vcov.params, SelDeltaVa
       }
     }
     if (nSexes == 2) {
+
       SelA50.sim[1, ] = exp(sims[, 3])
-      SelDelta.sim[1, ] = exp(sims[, 5])
-      SelA95.sim[1, ] = SelA50.sim[1, ] + SelDelta.sim[1,
-      ]
       SelA50.sim[2, ] = exp(sims[, 4])
-      SelDelta.sim[2, ] = exp(sims[, 6])
-      SelA95.sim[2, ] = SelA50.sim[2, ] + SelDelta.sim[2,
-      ]
+      if (!is.na(SelDeltaVal)) {  # fixed slope
+        SelDelta.sim[1, ] = SelDeltaVal
+        SelDelta.sim[2, ] = SelDeltaVal
+      } else {  # estimated slope
+        SelDelta.sim[1, ] = exp(sims[, 5])
+        SelDelta.sim[2, ] = exp(sims[, 6])
+      }
+      SelA95.sim[1, ] = SelA50.sim[1, ] + SelDelta.sim[1, ]
+      SelA95.sim[2, ] = SelA50.sim[2, ] + SelDelta.sim[2, ]
+
       if (DistnType == 1) {
         ParamSims = data.frame(FMort.sim = FMort.sim, NatMort.sim = NatMort.sim, EstZMort.sim = EstZMort.sim,
                                SelA50_1.sim = SelA50.sim[1, ], SelA50_2.sim = SelA50.sim[2, ], SelA95_1.sim = SelA95.sim[1, ],
@@ -12827,12 +13577,13 @@ Calculate_NLL_LogisticCatchCurve<- function (params)
     TotObsAgeFreq = ObsAgeFreq[1, ] + ObsAgeFreq[2, ]
   }
   FMort = exp(params[1])
+
   if (NatMortType == 1) {
     NatMortVal = NatMort
     if (nSexes == 1) {
       SelA50 = exp(params[2])
       if (!is.na(SelDeltaVal)) {
-        SelDelta = SelDeltaVal
+        SelDelta = SelDeltaVal # fixed slope
       } else {
         SelDelta = exp(params[3])
       }
@@ -12840,7 +13591,11 @@ Calculate_NLL_LogisticCatchCurve<- function (params)
     }
     if (nSexes == 2) {
       SelA50 = exp(params[2:3])
-      SelDelta = exp(params[4:5])
+      if (!is.na(SelDeltaVal)) {
+        SelDelta = SelDeltaVal # fixed slope
+      } else {
+        SelDelta = exp(params[4:5])
+      }
       SelA95 = SelA50 + SelDelta
     }
   }
@@ -12849,7 +13604,7 @@ Calculate_NLL_LogisticCatchCurve<- function (params)
     if (nSexes == 1) {
       SelA50 = exp(params[3])
       if (!is.na(SelDeltaVal)) {
-        SelDelta = SelDeltaVal
+        SelDelta = SelDeltaVal # fixed slope (common to both sexes)
       } else {
         SelDelta = exp(params[4])
       }
@@ -12857,7 +13612,11 @@ Calculate_NLL_LogisticCatchCurve<- function (params)
     }
     if (nSexes == 2) {
       SelA50 = exp(params[3:4])
-      SelDelta = exp(params[5:6])
+      if (!is.na(SelDeltaVal)) {
+        SelDelta = SelDeltaVal # fixed slope (common to both sexes)
+      } else {
+        SelDelta = exp(params[5:6])
+      }
       SelA95 = SelA50 + SelDelta
     }
   }
@@ -13683,8 +14442,6 @@ PlotAgeBasedCatchCurveResults_NormalSpace <- function(RecAssump, SpecRecAge, Min
     if (PlotCLs == TRUE) {
       sm1 = spline(Ages[j], Res$ModelDiag$EstFreq_Zlow_2[1:length(jj)], n=100, method="natural")
       sm2 = spline(Ages[j], Res$ModelDiag$EstFreq_Zup_2[1:length(j)], n=100, method="natural")
-      # if (length(which(sm1$y<0))>0) sm1$y[1:max(which(sm1$y<0))]=0
-      # if (length(which(sm2$y<0))>0) sm2$y[1:max(which(sm2$y<0))]=0
       if (length(which(sm1$y < 0)) > 0) sm1$y[which(sm1$y < 0)] = 0
       if (length(which(sm2$y < 0)) > 0) sm2$y[which(sm2$y < 0)] = 0
       x = c(sm1$x, rev(sm2$x)) # using shading for 95% CLs
@@ -13714,8 +14471,6 @@ PlotAgeBasedCatchCurveResults_NormalSpace <- function(RecAssump, SpecRecAge, Min
         sm1 = spline(Ages[jj], Res$EstFreq_Zlow[1:length(jj)], n=100, method="natural")
         sm2 = spline(Ages[j], Res$EstFreq_Zup[1:length(j)], n=100, method="natural")
       }
-      # if (length(which(sm1$y<0))>0) sm1$y[1:max(which(sm1$y<0))]=0
-      # if (length(which(sm2$y<0))>0) sm2$y[1:max(which(sm2$y<0))]=0
       if (length(which(sm1$y < 0)) > 0) sm1$y[which(sm1$y < 0)] = 0
       if (length(which(sm2$y < 0)) > 0) sm2$y[which(sm2$y < 0)] = 0
       x = c(sm1$x, rev(sm2$x)) # using shading for 95% CLs

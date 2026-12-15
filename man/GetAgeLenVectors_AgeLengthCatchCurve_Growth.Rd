@@ -9,7 +9,11 @@ GetAgeLenVectors_AgeLengthCatchCurve_Growth(
   TimeStep,
   nLenCl,
   midpt,
-  ObsRetCatchFreqAtLen
+  SelectivityType,
+  ObsRetCatchFreqAtLen,
+  ObsRetCatchFreqAtLengthAndAge,
+  ObsDiscCatchFreqAtLen,
+  ObsDiscCatchFreqAtLengthAndAge
 )
 }
 \arguments{
@@ -22,9 +26,16 @@ GetAgeLenVectors_AgeLengthCatchCurve_Growth(
 \item{midpt}{lower bounds of length classes}
 
 \item{ObsRetCatchFreqAtLen}{upper bounds of length classes}
+
+\item{ObsRetCatchFreqAtLengthAndAge}{observed frequencies in length and age classes (retained catch)}
+
+\item{ObsDiscCatchFreqAtLen}{observed frequencies in length classes (discard catch)}
+
+\item{ObsDiscCatchFreqAtLengthAndAge}{observed frequencies in length and age classes (discard catch)}
 }
 \value{
-ObsAge, ObsAge_F, ObsAge_M, ObsLenClRetCatchMidPt, ObsLenClRetCatchMidPt_F, ObsLenClRetCatchMidPt_M
+ObsRetAge, ObsRetAge_F, ObsRetAge_M, ObsLenClRetCatchMidPt, ObsLenClRetCatchMidPt_F, ObsLenClRetCatchMidPt_M,
+        ObsDiscAge, ObsDiscAge_F, ObsDiscAge_M, ObsLenClDiscCatchMidPt, ObsLenClDiscCatchMidPt_F, ObsLenClDiscCatchMidPt_M
 }
 \description{
 Get vectors of observed ages and lengths for plotting of growth for age and length based catch curve

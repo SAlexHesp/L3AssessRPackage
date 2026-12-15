@@ -14,6 +14,8 @@ GetInputsForPlotting_Cond_AL(
   SelectivityType,
   ObsRetCatchFreqAtLen,
   ObsRetCatchFreqAtLengthAndAge,
+  ObsDiscCatchFreqAtLen,
+  ObsDiscCatchFreqAtLengthAndAge,
   lbnd,
   ubnd,
   midpt,
@@ -42,9 +44,13 @@ GetInputsForPlotting_Cond_AL(
 
 \item{SelectivityType}{1=selectivity inputted as vector, 2=logistic selectivity params,  3=logistic selectivity + retention params}
 
-\item{ObsRetCatchFreqAtLen}{observed frequencies in length classes}
+\item{ObsRetCatchFreqAtLen}{observed frequencies in length classes (retained catch)}
 
-\item{ObsRetCatchFreqAtLengthAndAge}{observed frequencies in length and age classes}
+\item{ObsRetCatchFreqAtLengthAndAge}{observed frequencies in length and age classes (retained catch)}
+
+\item{ObsDiscCatchFreqAtLen}{observed frequencies in length classes (discard catch)}
+
+\item{ObsDiscCatchFreqAtLengthAndAge}{observed frequencies in length and age classes (discard catch)}
 
 \item{lbnd}{lower bounds of length classes}
 
@@ -69,9 +75,9 @@ GetInputsForPlotting_Cond_AL(
 \item{FittedRes}{saved results from GetAgeAndLengthBasedCatchCurveResults function (model will be refitted if set to NA)}
 }
 \value{
-ObsRetCatchFreqAtLengthAndIntAge, ObsCatchPropAgeAtLength, ExpRetCatchPropIntAgeGivenLength (single sex),
-ObsRetCatchFreqAtLengthAndIntAge_Fem, ObsRetCatchFreqAtLengthAndIntAge_Mal, ObsCatchPropAgeAtLength_Fem,
-ObsCatchPropAgeAtLength_Mal, ExpRetCatchPropIntAgeGivenLength_Fem, ExpRetCatchPropIntAgeGivenLength_Mal (separaate sex)
+ObsRetCatchFreqAtLengthAndIntAge, ObsRetCatchPropAgeAtLength, ExpRetCatchPropIntAgeGivenLength (single sex),
+ObsRetCatchFreqAtLengthAndIntAge_Fem, ObsRetCatchFreqAtLengthAndIntAge_Mal, ObsRetCatchPropAgeAtLength_Fem,
+ObsRetCatchPropAgeAtLength_Mal, ExpRetCatchPropIntAgeGivenLength_Fem, ExpRetCatchPropIntAgeGivenLength_Mal (separaate sex)
 }
 \description{
 This function outputs several observed and expected quantities associated with conditional age-length plots,

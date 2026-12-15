@@ -14,6 +14,8 @@ PlotAgeLengthCatchCurve_Selectivity(
   SelectivityType,
   ObsRetCatchFreqAtLen,
   ObsRetCatchFreqAtLengthAndAge,
+  ObsDiscCatchFreqAtLen,
+  ObsDiscCatchFreqAtLengthAndAge,
   lbnd,
   ubnd,
   midpt,
@@ -51,9 +53,13 @@ PlotAgeLengthCatchCurve_Selectivity(
 
 \item{SelectivityType}{1=selectivity inputted as vector, 2=logistic selectivity params,  3=logistic selectivity + retention params}
 
-\item{ObsRetCatchFreqAtLen}{observed frequencies in length classes}
+\item{ObsRetCatchFreqAtLen}{observed frequencies in length classes (retained catch)}
 
-\item{ObsRetCatchFreqAtLengthAndAge}{observed frequencies in length and age classes}
+\item{ObsRetCatchFreqAtLengthAndAge}{observed frequencies in length and age classes (retained catch)}
+
+\item{ObsDiscCatchFreqAtLen}{observed frequencies in length classes (discard catch)}
+
+\item{ObsDiscCatchFreqAtLengthAndAge}{observed frequencies in length and age classes (discard catch)}
 
 \item{lbnd}{lower bounds of length classes}
 
@@ -154,6 +160,8 @@ ubnd=Res$ubnd
 # get data - 1 sex (or combined sexes)
 ObsRetCatchFreqAtLen = Res$ObsRetCatchFreqAtLen # 1 sex
 ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+ObsDiscCatchFreqAtLen = NA
+ObsDiscCatchFreqAtLengthAndAge = NA
 # # get data - 2 sexes
 # ObsRetCatchFreqAtLen <- data.frame(matrix(nrow = 2, ncol = length(midpt))) # 2 sex
 # colnames(ObsRetCatchFreqAtLen) <- midpt
@@ -162,6 +170,8 @@ ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) 
 # ObsRetCatchFreqAtLengthAndAge = array(c(unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem), unlist(Res$ObsRetCatchFreqAtLengthAndDecAge_Mal)),
 #                                       c(nTimeSteps, length(midpt), 2), dimnames=list(rownames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem),
 #                                                                                      colnames(Res$ObsRetCatchFreqAtLengthAndDecAge_Fem)))
+# ObsDiscCatchFreqAtLen = NA
+# ObsDiscCatchFreqAtLengthAndAge = NA
 # get params - 1 sex
 nSexes = 1
 InitFishMort = 0.3 # specify starting parameters
@@ -182,11 +192,15 @@ params = c(InitFishMort_logit, log(c(InitL50, InitDelta, InitLinf, InitvbK, Init
 # InitCVSizeAtAge = 0.05
 # InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 # params = c(InitFishMort_logit, log(c(InitL50, InitDelta, InitLinf, InitvbK, InitCVSizeAtAge)))
-FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                                ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
+
 PlotAgeLengthCatchCurve_Selectivity(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
-                                    lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, MainLabel=NA,
-                                    xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=TRUE, FittedRes, nReps=200)
+                                    ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge, lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType,
+                                    NatMort, NatMort_sd, TimeStep, MainLabel=NA, xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=TRUE,
+                                    FittedRes, nReps=200)
+
 # Example with specified selectivity vector
 # Simulate data
 SelectivityType=1 # 1=selectivity inputted as vector, 2=logistic selectivity params
@@ -210,6 +224,8 @@ ubnd=Res$ubnd
 # get data - 1 sex (or combined sexes)
 ObsRetCatchFreqAtLen = Res$ObsRetCatchFreqAtLen # 1 sex
 ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+ObsDiscCatchFreqAtLen = NA
+ObsDiscCatchFreqAtLengthAndAge = NA
 # get params - 1 sex
 nSexes = 1
 InitFishMort = 0.3 # specify starting parameters
@@ -218,9 +234,12 @@ InitvbK = 0.2
 InitCVSizeAtAge = 0.05
 InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 params = c(InitFishMort_logit, log(c(InitLinf, InitvbK, InitCVSizeAtAge)))
-FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
+FittedRes=GetAgeAndLengthBasedCatchCurveResults(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType,
+                                                ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge, ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge,
                                                 lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep)
+
 PlotAgeLengthCatchCurve_Selectivity(params, RefnceAges, MLL, DistnType, nSexes, GrowthCurveType, SelectivityType, ObsRetCatchFreqAtLen, ObsRetCatchFreqAtLengthAndAge,
-                                    lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType, NatMort, NatMort_sd, TimeStep, MainLabel=NA,
-                                    xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=TRUE, FittedRes, nReps=200)
+                                    ObsDiscCatchFreqAtLen, ObsDiscCatchFreqAtLengthAndAge, lbnd, ubnd, midpt, SelectivityAtLen, DiscMort, MaxAge, NatMortType,
+                                    NatMort, NatMort_sd, TimeStep, MainLabel=NA, xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=TRUE,
+                                    FittedRes, nReps=200)
 }
