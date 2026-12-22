@@ -12,11 +12,12 @@ PlotAgeBasedCatchCurveResults_LogSpace(
   MaxAge,
   nSexes,
   DistnType,
-  SelDeltaVal,
+  EstRetenAtAge,
   NatMortType,
   NatMort,
   NatMort_sd,
-  ObsAgeFreq,
+  ObsRetAgeFreq,
+  ObsDiscAgeFreq,
   CatchCurveModel,
   MainLabel,
   xaxis_lab,
@@ -45,15 +46,11 @@ PlotAgeBasedCatchCurveResults_LogSpace(
 
 \item{DistnType}{1 = Multinomial, 2 = Dirichlet multinomial}
 
-\item{SelDeltaVal}{NA, or fixed value if not estimating this parameter}
-
 \item{NatMortType}{1 = fixed, 2 = estimated with prior}
 
 \item{NatMort}{natural mortality, in normal space. If NatMortType = 2, this is expected value of this parameter in normal space}
 
 \item{NatMort_sd}{standard deviation for natural mortality in log space. Set to NA if NatMortType = 1}
-
-\item{ObsAgeFreq}{observed age frequency data}
 
 \item{CatchCurveModel}{1=C&R, 2=Linear, 3=logist. sel.}
 
@@ -74,6 +71,10 @@ PlotAgeBasedCatchCurveResults_LogSpace(
 \item{PlotCLs}{logical (TRUE=plot 95 percent confidence limits for lines)}
 
 \item{CCResults}{results of applied catch curve model 1, 2 or 3. Can set to NA.}
+
+\item{SelDeltaVal}{NA, or fixed value if not estimating this parameter}
+
+\item{ObsAgeFreq}{observed age frequency data}
 }
 \value{
 plot of expected vs observed proportions at age
@@ -129,7 +130,7 @@ Init_FMort = 0.2
 Init_SelA50 = 5
 Init_SelA95 = 7
 params = log(c(Init_FMort, Init_SelA50, SelA95))
-PlotAgeBasedCatchCurveResults_LogSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType,  SelDeltaVal, NatMortType,
-                                       NatMort, NatMort_sd, ObsAgeFreq, CatchCurveModel, MainLabel=NA, xaxis_lab=NA,
+PlotAgeBasedCatchCurveResults_LogSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType,  EstRetenAtAge, NatMortType,
+                                       NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA, xaxis_lab=NA,
                                        yaxis_lab=NA, ymin=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults=NA)
 }

@@ -2,12 +2,12 @@
 % Please edit documentation in R/L3Analyses.R
 \name{GetParamEst_LogisticCatchCurve}
 \alias{GetParamEst_LogisticCatchCurve}
-\title{Get parameter estimates and associated 95% CLs, in normal space, for age-based catch curve with
+\title{Get parameter estimates and associated 95 percent CLs, in normal space, for age-based catch curve with
 logistic selectivity}
 \usage{
 GetParamEst_LogisticCatchCurve(
   params,
-  SelDeltaVal,
+  EstRetenAtAge,
   ses,
   nSexes,
   DistnType,
@@ -15,10 +15,10 @@ GetParamEst_LogisticCatchCurve(
 )
 }
 \arguments{
-\item{params}{model parameters log(c(FMort, SelA50, SelDelta) for multinomial NLL or
-log(c(FMort, SelA50, SelDelta, theta) for Dirichlet multinomial NLL}
+\item{params}{estimated model parameters}
 
-\item{SelDeltaVal}{NA, or fixed value if not estimating this parameter}
+\item{EstRetenAtAge}{Retention at age (user specified). Set to NA if estimating retention params, or vector of
+retention probabilities if only estimating gear selectivity params.}
 
 \item{ses}{standard errors calculated for each of the estimated model parameter}
 
@@ -29,10 +29,11 @@ log(c(FMort, SelA50, SelDelta, theta) for Dirichlet multinomial NLL}
 \item{NatMortType}{1 = fixed, 2 = estimated with prior}
 }
 \value{
-All estimated parameters and 95 percent CLs (ParamEst), and also for estimates of individual selectivity parameters
+ParamEst, EstFMort, EstNatMort, EstTheta, EstSelA50, EstSelDelta, EstRetA50, EstRetDelta,
+EstSelA50_1, EstSelDelta_1, EstRetA50_1, EstRetDelta_1, EstSelA50_2, EstSelDelta_2, EstRetA50_2
 }
 \description{
-This function returns estimated parameters, in normal space, for the age-based catch curve with
-logistic selectivity (which are then outputted from the function GetLogisticCatchCurveResults).
+This function calculates parameter estimates and associated 95 percent CLs (based on asymptotic error
+approximation) that can then be returned by the function GetLogisticCatchCurveResults.
 }
 \keyword{internal}

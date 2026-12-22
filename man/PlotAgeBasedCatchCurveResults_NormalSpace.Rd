@@ -12,11 +12,12 @@ PlotAgeBasedCatchCurveResults_NormalSpace(
   MaxAge,
   nSexes,
   DistnType,
-  SelDeltaVal,
+  EstRetenAtAge,
   NatMortType,
   NatMort,
   NatMort_sd,
-  ObsAgeFreq,
+  ObsRetAgeFreq,
+  ObsDiscAgeFreq,
   CatchCurveModel,
   MainLabel,
   xaxis_lab,
@@ -44,15 +45,11 @@ PlotAgeBasedCatchCurveResults_NormalSpace(
 
 \item{DistnType}{1 = Multinomial, 2 = Dirichlet multinomial}
 
-\item{SelDeltaVal}{NA or fixed value, if not estimating this parameter}
-
 \item{NatMortType}{1 = fixed, 2 = estimated with prior}
 
 \item{NatMort}{natural mortality, in normal space. If NatMortType = 2, this is expected value of this parameter in normal space}
 
 \item{NatMort_sd}{standard deviation for natural mortality in log space. Set to NA if NatMortType = 1}
-
-\item{ObsAgeFreq}{observed age frequency data}
 
 \item{CatchCurveModel}{1=C&R, 2=Linear, 3=logist. sel.}
 
@@ -73,6 +70,10 @@ PlotAgeBasedCatchCurveResults_NormalSpace(
 \item{PlotCLs}{logical (TRUE=plot 95 percent confidence limits for lines)}
 
 \item{CCResults}{results of applied catch curve model 1, 2 or 3. Can set to NA.}
+
+\item{SelDeltaVal}{NA or fixed value, if not estimating this parameter}
+
+\item{ObsAgeFreq}{observed age frequency data}
 }
 \value{
 plot of expected vs observed proportions at age
@@ -126,10 +127,11 @@ Init_FMort = 0.2
 Init_SelA50 = 5
 Init_SelDelta = 2
 params = log(c(Init_FMort, Init_SelA50, Init_SelDelta))
-CCResults=GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
+CCResults=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+                                 ObsRetAgeFreq, ObsDiscAgeFreq)
 CCResults$ParamEst
-PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, SelDeltaVal,
-                                          NatMortType, NatMort, NatMort_sd, ObsAgeFreq, CatchCurveModel, MainLabel=NA,
+PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
+                                          NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
                                           xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults)
 
 # Simulate data from Dirichlet multinomial distribution (single sex)
@@ -159,11 +161,12 @@ Init_SelDelta = 2
 Init_theta = 0.35
 Init_theta_logit = log(Init_theta/(1-Init_theta)) # logit transform (so theta is always between 0 and 1)
 params = c(log(Init_FMort), log(Init_SelA50), log(Init_SelDelta), Init_theta_logit)
-CCResults=GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
+CCResults=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+                                 ObsRetAgeFreq, ObsDiscAgeFreq)
 CCResults$ParamEst
 CCResults$EffSampSize
-PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, SelDeltaVal,
-                                          NatMortType, NatMort, NatMort_sd, ObsAgeFreq, CatchCurveModel, MainLabel=NA,
+PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
+                                          NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
                                           xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults)
 
 # Simulate data from Multinomial distribution (two sexes)
@@ -191,10 +194,11 @@ Init_FMort = 0.2
 Init_SelA50 = c(5,5)
 Init_SelDelta = c(2,2.5)
 params = log(c(Init_FMort, Init_SelA50, Init_SelDelta))
-CCResults=GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
+CCResults=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+                                 ObsRetAgeFreq, ObsDiscAgeFreq)
 CCResults$ParamEst
-PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, SelDeltaVal,
-                                          NatMortType, NatMort, NatMort_sd, ObsAgeFreq, CatchCurveModel, MainLabel=NA,
+PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
+                                          NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
                                           xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults)
 
 # Simulate data from Dirichlet multinomial distribution (two sexes)
@@ -225,10 +229,11 @@ Init_SelDelta = c(2.5,2.5)
 Init_theta = 0.3
 Init_theta_logit = log(Init_theta/(1-Init_theta)) # logit transform (so theta is always between 0 and 1)
 params = c(log(Init_FMort), log(Init_SelA50), log(Init_SelDelta), Init_theta_logit)
-CCResults=GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
+CCResults=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+                                 ObsRetAgeFreq, ObsDiscAgeFreq)
 CCResults$ParamEst
 CCResults$EffSampSize
-PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, SelDeltaVal,
-                                          NatMortType, NatMort, NatMort_sd, ObsAgeFreq, CatchCurveModel, MainLabel=NA,
+PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
+                                          NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
                                           xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults)
 }

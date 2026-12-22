@@ -4473,87 +4473,297 @@ CalcExpCatchPropLengthGivenIntAge <- function(MinAge, MaxAge, midpt, CatchAtIntA
 }
 
 
-#' Simulate age frequency data
+#' Calculate selectivity, survival and expected catches at age
 #'
-#' Simulate age frequency data with specified selectivity and mortality parameters
+#' Calculates gear selectivity, retention, landings selectivity and discard selectivity at age,
+#' survival and expected catches at age (used in catch curve with logistic selectivity and
+#' method to simulate age composition data)
 #'
-#' @param SampleSize required sample size
+#' @keywords internal
+#'
 #' @param MinAge minimum age
-#' @param MaxAge maximum age
-#' @param SelA50 age at 50 percent selectivity
-#' @param SelA95 age at 95 percent selectivity
+#' @param MaxAge maximum age considered by model
+#' @param SelA50 logistic gear selectivity parameter
+#' @param SelA95 logistic gear selectivity parameter
+#' @param RetA50 logistic retention parameter
+#' @param RetA95 logistic retention parameter
+#' @param EstRetenAtAge retention at age vector (i.e. as specified by user as direct input)
 #' @param NatMort natural mortality
 #' @param FMort fully-selected fishing mortality
+#' @param DiscMort proportion of any released fish that die
 #'
-#' @return Age classes (Ages), selectivity at age (SelAtAge), expected proportions at age (PropAtAge), observed
-#' catch frequency at age (CatchSample)
-#'
-#' @examples
-#' # simulate data
-#' set.seed(123)
-#' MinAge = 1
-#' MaxAge = 40
-#' Ages = MinAge:MaxAge
-#' NatMort <- exp(1.46 - (1.01 * (log(MaxAge)))) # i.e. Hoenig's (1983) eqn for fish
-#' FMort = 0.1
-#' ZMort = FMort + NatMort
-#' # single sex
-#' SelA50 = 6
-#' SelA95 = 8
-#' # two sexes
-#' # assuming same natural and fishing mortality,
-#' # but potentially different age-based selectivity, e.g. due to different growth
-#' # SelA50 = c(6,5.5)
-#' # SelA95 = c(8,7.5)
-#' SampleSize = 1000 # required sample size. For 2 sex model, same sample size generated for each sex.
-#' Res=SimAgeFreqData_EqMod(SampleSize, MinAge, MaxAge, SelA50, SelA95, NatMort, FMort)
-#' ObsAgeFreq = Res$CatchSample
-#' @export
-SimAgeFreqData_EqMod <- function(SampleSize, MinAge, MaxAge, SelA50, SelA95, NatMort, FMort) {
+#' @return Ages, nSexes, GearSelAtAge, RetenAtAge, LandSelAtAge, DiscSelAtAge, LandFAtAge, DiscFAtAge
+#' FAtAge, ZAtAge, N, RetCatchAtAge, DiscCatchAtAge, RetPropCatchAtAge, DiscPropCatchAtAge
+CalcSurvAndCatch_LogisticCatchCurve <- function(MinAge, MaxAge, SelA50, SelA95, RetA50, RetA95, EstRetenAtAge,
+                                                NatMort, FMort, DiscMort) {
 
   Ages = MinAge:MaxAge
-
+  nAges = length(Ages)
   if (length(SelA50)==1) nSexes = 1
   if (length(SelA50)==2) nSexes = 2
-
-  EmptyFrame <- data.frame(matrix(nrow = nSexes, ncol = length(Ages)))
-  colnames(EmptyFrame) <- Ages;
-  SelAtAge <- EmptyFrame; FAtAge <- EmptyFrame; ZAtAge <- EmptyFrame; N <- EmptyFrame;
-  CatchAtAge <- EmptyFrame; CatchSample <- EmptyFrame
+  EmptyFrame <- data.frame(matrix(nrow = nSexes, ncol = nAges)); colnames(EmptyFrame) <- Ages
+  GearSelAtAge <- EmptyFrame; RetenAtAge <- EmptyFrame; LandSelAtAge <- EmptyFrame; DiscSelAtAge <- EmptyFrame
+  FAtAge <- EmptyFrame; LandFAtAge <- EmptyFrame; DiscFAtAge <- EmptyFrame;
+  ZAtAge <- EmptyFrame; N <- EmptyFrame;
+  RetCatchAtAge <- EmptyFrame; DiscCatchAtAge <- EmptyFrame
+  RetPropCatchAtAge <- EmptyFrame; DiscPropCatchAtAge <- EmptyFrame
+  RetCatchSample <- EmptyFrame; DiscCatchSample <- EmptyFrame
 
   for (s in 1:nSexes) {
     k=1
     N[s,1] = 1;
 
-    SelAtAge[s,] = 1 / (1 + exp(-log(19) * (Ages - SelA50[s]) / (SelA95[s] - SelA50[s])))
-    FAtAge[s,] = SelAtAge[s,] * FMort
-    ZAtAge[s,] = NatMort + FAtAge[s,]
-    CatchAtAge[s,k] = N[s,k] * (FAtAge[s,k] / ZAtAge[s,k]) * (1 - exp(-ZAtAge[s,k])) # catch at age
+    GearSelAtAge[s,] = 1 / (1 + exp(-log(19) * (Ages - SelA50[s]) / (SelA95[s] - SelA50[s]))) # Gear selectivity
 
-    i=MinAge+1
-    for (i in seq(MinAge+1,MaxAge,1)) {
+    if (!is.na(EstRetenAtAge[1])) {
+      RetenAtAge[s,] = EstRetenAtAge # Retention probability
+    } else {
+      if (!is.na(RetA50[1])) {
+        RetenAtAge[s,] = 1 / (1 + exp(-log(19) * (Ages - RetA50[s]) / (RetA95[s] - RetA50[s]))) # Retention probability
+      } else {
+        RetenAtAge[s,] = 1
+      }
+
+    }
+    LandSelAtAge[s,] = GearSelAtAge[s,] * RetenAtAge[s,] # Landings selectivity
+    DiscSelAtAge[s,] = GearSelAtAge[s,] * (1 - RetenAtAge[s,]) # Discard selectivity
+
+    LandFAtAge[s,] = FMort * LandSelAtAge[s,] # Fishing mortality associated with landings
+    DiscFAtAge[s,] = FMort * DiscMort * DiscSelAtAge[s,] # Fishing mortality associated with discards
+
+    FAtAge[s,] = FMort * (LandSelAtAge[s,] + (DiscMort * DiscSelAtAge[s,])) # fishing mortality at age (landings plus discards)
+    ZAtAge[s,] = NatMort + FAtAge[s,] # total mortality at age
+
+    RetCatchAtAge[s,k] = N[s,k] * (LandFAtAge[s,k] / ZAtAge[s,k]) * (1 - exp(-ZAtAge[s,k])) # retained catch at age
+    DiscCatchAtAge[s,k] = N[s,k] * ((FMort * DiscSelAtAge[s,k]) / ZAtAge[s,k]) * (1 - exp(-ZAtAge[s,k])) # discarded catch at age (that survive or die)
+
+    for (i in seq(2,nAges,1)) {
       k=k+1
 
       if (i < MaxAge) {
         N[s,k] = N[s,k-1] * exp(-ZAtAge[s,k-1])
       } else {
-        N[s,k] = N[s,k-1] * exp(-ZAtAge[s,k-1] / (1 - exp(-ZAtAge[s,k])))
+        N[s,k] = N[s,k-1] * exp(-ZAtAge[s,k-1]) / (1 - exp(-ZAtAge[s,k]))
       }
 
-      CatchAtAge[s,k] = N[s,k] * (FAtAge[s,k] / ZAtAge[s,k]) * (1 - exp(-ZAtAge[s,k])) # catch at age
+      RetCatchAtAge[s,k] = N[s,k] * (LandFAtAge[s,k] / ZAtAge[s,k]) * (1 - exp(-ZAtAge[s,k])) # retained catch at age
+      DiscCatchAtAge[s,k] = N[s,k] * ((FMort * DiscSelAtAge[s,k]) / ZAtAge[s,k]) * (1 - exp(-ZAtAge[s,k])) # discarded catch at age (that survive or die)
 
+    }
+
+    if (sum(RetCatchAtAge[s,]) > 0) {
+      RetPropCatchAtAge[s,] = RetCatchAtAge[s,] / sum(RetCatchAtAge[s,])
+    } else {
+      RetPropCatchAtAge[s,] = 0
+    }
+
+    if (sum(DiscCatchAtAge[s,]) > 0) {
+      DiscPropCatchAtAge[s,] = DiscCatchAtAge[s,] / sum(DiscCatchAtAge[s,])
+    } else {
+      DiscPropCatchAtAge[s,] = 0
+    }
+
+  }
+
+  Results = list(Ages=Ages,
+                 nSexes=nSexes,
+                 GearSelAtAge=GearSelAtAge,
+                 RetenAtAge=RetenAtAge,
+                 LandSelAtAge=LandSelAtAge,
+                 DiscSelAtAge=DiscSelAtAge,
+                 LandFAtAge=LandFAtAge,
+                 DiscFAtAge=DiscFAtAge,
+                 FAtAge=FAtAge,
+                 ZAtAge=ZAtAge,
+                 N=N,
+                 RetCatchAtAge=RetCatchAtAge,
+                 DiscCatchAtAge=DiscCatchAtAge,
+                 RetPropCatchAtAge=RetPropCatchAtAge,
+                 DiscPropCatchAtAge=DiscPropCatchAtAge)
+
+  return(Results)
+
+}
+
+#' Simulate age frequency data from simple equilibrium age-structured model
+#'
+#' Simulate age frequency data with specified selectivity, retention and mortality parameters.
+#' Model outputs samples associated with landings and discards (if specified). Can simulate
+#' data from a multinomial distribution, or Dirichlet multinomial distribution
+#'
+#' @param SampleSize total required sample size
+#' @param DistnType # 1=multinomial, 2=Dirichlet multinomial
+#' @param Theta # Smaller value # smaller value = greater dispersion (between 0 and 1)
+#' @param MinAge minimum age
+#' @param MaxAge maximum age
+#' @param SelA50 age at 50 percent gear selectivity
+#' @param SelA95 age at 95 percent gear selectivity
+#' @param RetenA50 age at 50 percent retention
+#' @param RetenA95 age at 95 percent retention
+#' @param EstRetenAtAge input vector. Set to NA, or specify vector (common to both sexes, if 2 sex model)
+#' @param DiscMort # proportion of any released fish that die
+#' @param NatMort # natural mortality
+#' @param FMort # fully-selected fishing mortality
+#'
+#' @return Ages, GearSelAtAge, RetenAtAge, LandSelAtAge, DiscSelAtAge, LandFAtAge, DiscFAtAge, FAtAge=FAtAge,
+#' ZAtAge, N, RetCatchAtAge, DiscCatchAtAge, RetPropCatchAtAge, DiscPropCatchAtAge, RetSampleSize, DiscSampleSize, RetCatchSample, DiscCatchSample
+#'
+#' @examples
+#' # simulate data
+#' library(MCMCpack)  # rdirichlet
+#' set.seed(123)
+#' DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+#' Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
+#' SampleSize = 1000
+#' MinAge = 0
+#' MaxAge = 40
+#' Ages = MinAge:MaxAge
+#' nAges = length(Ages)
+#' # single sex model
+#' SelA50 = 3
+#' SelA95 = 5
+#' RetenA50 = 6
+#' RetenA95 = 8
+#' EstRetenAtAge=NA
+#' # two sex model
+#' # SelA50 = c(3,3.5)
+#' # SelA95 = c(5,5.5)
+#' # RetenA50 = c(6,6.5)
+#' # RetenA95 = c(8,8.5)
+#' # RetenA50 = NA
+#' # RetenA95 = NA
+#' # EstRetenAtAge = NA
+#' DiscMort = 0
+#' NatMort = 0.12
+#' FMort = 0.1
+#' res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+#'                          RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+#'
+#' @export
+SimAgeFreqData_EqMod <- function(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+                                 RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort) {
+
+  # population dynamics
+  res = CalcSurvAndCatch_LogisticCatchCurve(MinAge, MaxAge, SelA50, SelA95, RetA50, RetA95, EstRetenAtAge, NatMort, FMort, DiscMort)
+  nSexes = res$nSexes; Ages = res$Ages; GearSelAtAge=res$GearSelAtAge; RetenAtAge=res$RetenAtAge
+  LandSelAtAge=res$LandSelAtAge; DiscSelAtAge=res$DiscSelAtAge
+  LandFAtAge=res$LandFAtAge; DiscFAtAge=res$DiscFAtAge; FAtAge=res$FAtAge; ZAtAge=res$ZAtAge; N=res$N
+  RetCatchAtAge=res$RetCatchAtAge; DiscCatchAtAge=res$DiscCatchAtAge; RetPropCatchAtAge=res$RetPropCatchAtAge; DiscPropCatchAtAge=res$DiscPropCatchAtAge
+
+
+  PropRetCatch = rep(NA, nSexes); PropDiscCatch = rep(NA,nSexes)
+  RetSampleSize = rep(NA,nSexes); DiscSampleSize = rep(NA,nSexes)
+
+  # Calculate expected proportions across sexes and retained/discarded catches
+  TotalCatch = sum(RetCatchAtAge) + sum(DiscCatchAtAge)
+
+  PropRetCatch = rowSums(RetCatchAtAge) / TotalCatch
+  PropDiscCatch = rowSums(DiscCatchAtAge) / TotalCatch
+
+  # Calculate expected sample sizes across sexes and catch components
+  ExpSampleSize = SampleSize * c(PropRetCatch, PropDiscCatch)
+
+  # Initially round down to whole numbers
+  SampleAllocation = floor(ExpSampleSize)
+
+  # Allocate remaining samples to groups with largest fractional remainders
+  nRemaining = SampleSize - sum(SampleAllocation)
+  if (nRemaining > 0) {
+    FractionalRemainder = ExpSampleSize - SampleAllocation
+    AddTo = order(FractionalRemainder, decreasing = TRUE)[1:nRemaining]
+    SampleAllocation[AddTo] = SampleAllocation[AddTo] + 1
+  }
+
+  # Extract sample sizes for retained and discarded catches by sex
+  RetSampleSize = SampleAllocation[1:nSexes]
+  DiscSampleSize = SampleAllocation[(nSexes + 1):(2 * nSexes)]
+
+  # Generate age-frequency samples
+  Ages = MinAge:MaxAge
+  nAges = length(Ages)
+  if (length(SelA50)==1) nSexes = 1
+  if (length(SelA50)==2) nSexes = 2
+  EmptyFrame <- data.frame(matrix(nrow = nSexes, ncol = nAges)); colnames(EmptyFrame) <- Ages
+  RetCatchSample <- EmptyFrame; DiscCatchSample <- EmptyFrame
+
+  if (DistnType == 1) { # multinomial
+    for (s in 1:nSexes) {
+      RetCatchSample[s,] = as.vector(rmultinom(n = 1, size = RetSampleSize[s],
+                                               prob = RetPropCatchAtAge[s,]))
+
+      if (DiscSampleSize[s] > 0) {
+        DiscCatchSample[s,] = as.vector(rmultinom(n = 1, size = DiscSampleSize[s],
+                                                  prob = DiscPropCatchAtAge[s,]))
+      } else {
+        DiscCatchSample[s,] = 0
+      }
+    } # s
+  }
+
+  if (DistnType == 2) { # Dirichlet multinomial
+    for (s in 1:nSexes) {
+      # Retained catch sample
+      N = RetSampleSize[s]
+      p = as.vector(unlist(RetPropCatchAtAge[s,]))
+
+      # Dirichlet concentration parameters (Thorson et al. 2017)
+      alpha = Theta * N * p
+
+      # Generate Dirichlet probabilities
+      g = rgamma(length(alpha), shape = alpha, rate = 1)
+      p_sample = g / sum(g)
+
+      # Generate Dirichlet-multinomial sample
+      RetCatchSample[s,] = as.vector(
+        rmultinom(1, size = N, prob = p_sample)
+      )
+
+
+      # discard catch sample
+      if (DiscSampleSize[s] > 0) {
+        # Discarded catch sample
+        N = DiscSampleSize[s]
+        p = as.vector(unlist(DiscPropCatchAtAge[s,]))
+
+        # Dirichlet concentration parameters
+        alpha = Theta * N * p
+
+        # Generate Dirichlet probabilities
+        g = rgamma(length(alpha), shape = alpha, rate = 1)
+        p_sample = g / sum(g)
+
+        # Generate Dirichlet-multinomial sample (proportions)
+        DiscCatchSample[s,] = as.vector(
+          rmultinom(1, size = N, prob = p_sample)
+        )
+
+      } else {
+        DiscCatchSample[s,] = 0
+      }
     }
   }
 
-  PropAtAge = CatchAtAge / sum(CatchAtAge)
-  for (s in 1:nSexes) {
-    CatchSample[s,] = unlist(as.vector(rmultinom(n=1, size=SampleSize, prob=PropAtAge[s,])))
-  }
 
   results = list(Ages=Ages,
-                 SelAtAge=SelAtAge,
-                 PropAtAge=PropAtAge,
-                 CatchSample=CatchSample)
+                 GearSelAtAge=GearSelAtAge,
+                 RetenAtAge=RetenAtAge,
+                 LandSelAtAge=LandSelAtAge,
+                 DiscSelAtAge=DiscSelAtAge,
+                 LandFAtAge=LandFAtAge,
+                 DiscFAtAge=DiscFAtAge,
+                 FAtAge=FAtAge,
+                 ZAtAge=ZAtAge,
+                 N=N,
+                 RetCatchAtAge=RetCatchAtAge,
+                 DiscCatchAtAge=DiscCatchAtAge,
+                 RetPropCatchAtAge=RetPropCatchAtAge,
+                 DiscPropCatchAtAge=DiscPropCatchAtAge,
+                 RetSampleSize=RetSampleSize,
+                 DiscSampleSize=DiscSampleSize,
+                 RetCatchSample=RetCatchSample,
+                 DiscCatchSample=DiscCatchSample)
+
+  return(results)
 }
 
 
@@ -13155,152 +13365,812 @@ GetChapmanRobsonMortalityResults <- function(RecAssump, SpecRecAge, MinAge, MaxA
   return(results)
 }
 
-#' Get parameter estimates and associated 95% CLs, in normal space, for age-based catch curve with
+#' Get parameter estimates and associated 95 percent CLs, in normal space, for age-based catch curve with
 #' logistic selectivity
 #'
-#' This function returns estimated parameters, in normal space, for the age-based catch curve with
-#' logistic selectivity (which are then outputted from the function GetLogisticCatchCurveResults).
+#' This function calculates parameter estimates and associated 95 percent CLs (based on asymptotic error
+#' approximation) that can then be returned by the function GetLogisticCatchCurveResults.
 #'
 #' @keywords internal
 #'
-#' @param params model parameters log(c(FMort, SelA50, SelDelta) for multinomial NLL or
-#' log(c(FMort, SelA50, SelDelta, theta) for Dirichlet multinomial NLL
-#' @param SelDeltaVal NA, or fixed value if not estimating this parameter
+#' @param params estimated model parameters
+#' @param EstRetenAtAge Retention at age (user specified). Set to NA if estimating retention params, or vector of
+#' retention probabilities if only estimating gear selectivity params.
 #' @param ses standard errors calculated for each of the estimated model parameter
 #' @param nSexes 1 or 2
 #' @param DistnType 1 = Multinomial, 2 = Dirichlet multinomial
 #' @param NatMortType 1 = fixed, 2 = estimated with prior
 #'
-#' @return All estimated parameters and 95 percent CLs (ParamEst), and also for estimates of individual selectivity parameters
-GetParamEst_LogisticCatchCurve <- function (params, SelDeltaVal, ses, nSexes, DistnType, NatMortType)
-{
-  EstSelA50 = NA
-  EstSelA95 = NA
-  EstSelA50_1 = NA
-  EstSelA50_2 = NA
-  EstSelA95_1 = NA
-  EstSelA95_2 = NA
-  EstNatMort = NA
-  EstTheta = NA
-  EstFMort = ci_exp(params[1], ses[1])
+#' @return ParamEst, EstFMort, EstNatMort, EstTheta, EstSelA50, EstSelDelta, EstRetA50, EstRetDelta,
+#' EstSelA50_1, EstSelDelta_1, EstRetA50_1, EstRetDelta_1, EstSelA50_2, EstSelDelta_2, EstRetA50_2
+#'
+GetParamEst_LogisticCatchCurve <- function (params, EstRetenAtAge, ses, nSexes, DistnType, NatMortType)
 
-  if (NatMortType == 1) { # deterministic
+{
+
+  EstFMort = NA; EstNatMort = NA; EstTheta = NA
+  EstSelA50 = NA; EstSelDelta = NA; EstRetA50 = NA; EstRetDelta = NA
+  EstSelA50_1 = NA; EstSelDelta_1 = NA; EstRetA50_1 = NA; EstRetDelta_1 = NA
+  EstSelA50_2 = NA; EstSelDelta_2 = NA; EstRetA50_2 = NA; EstRetDelta_2 = NA
+
+  temp = ci(params[1], ses[1])
+  EstFMort = (2 * exp(temp)) / (1 + exp(temp)) # inverse logit transformed value
+
+
+  if (NatMortType == 1) { # fixed M
     if (nSexes == 1) {
       EstSelA50 = ci_exp(params[2], ses[2])
-      if (!is.na(SelDeltaVal)) {  # fixed slope
-        EstSelA95 = EstSelA50[1] + SelDeltaVal
-        EstSelDelta = c(SelDeltaVal,NA,NA)
-      } else {   # estimated slope
-        EstSelDelta = ci_exp(params[3], ses[3])
-        EstSelA95 = EstSelA50[1] + EstSelDelta[1]
+      EstSelDelta = ci_exp(params[3], ses[3])
+      EstSelA95 = EstSelA50[1] + EstSelDelta[1]
+      if (!is.na(EstRetenAtAge[1])) {
+        EstRetA50 = NA
+        EstRetDelta = NA
+      } else {
+        EstRetA50 = ci_exp(params[4], ses[4])
+        EstRetDelta = ci_exp(params[5], ses[5])
+        EstRetA95 = EstRetA50[1] + EstRetDelta[1]
       }
       if (DistnType == 1) {
-        ParamEst = t(data.frame(FMort = round(EstFMort, 3), SelA50 = round(EstSelA50, 3), EstSelDelta = round(EstSelDelta, 3)))
+        if (!is.na(EstRetenAtAge[1])) {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), SelA50 = round(EstSelA50, 3), EstSelDelta = round(EstSelDelta, 3)))
+        } else {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), SelA50 = round(EstSelA50, 3), EstSelDelta = round(EstSelDelta, 3),
+                                  RetA50 = round(EstRetA50, 3), RetDelta = round(EstRetDelta, 3)))
+        }
       }
       if (DistnType == 2) {
-        temp = ci(params[4], ses[4])
+        nparams = length(params)
+        temp = ci(params[nparams], ses[nparams])
         EstTheta = 1/(1 + exp(-temp))
-        ParamEst = t(data.frame(FMort = round(EstFMort, 3), SelA50 = round(EstSelA50, 3), EstSelDelta = round(EstSelDelta, 3),
-                                Theta = round(EstTheta, 3)))
+        if (!is.na(EstRetenAtAge[1])) {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), SelA50 = round(EstSelA50, 3), EstSelDelta = round(EstSelDelta, 3),
+                                  Theta = round(EstTheta, 3)))
+        } else {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), SelA50 = round(EstSelA50, 3), EstSelDelta = round(EstSelDelta, 3),
+                                  RetA50 = round(EstRetA50, 3), RetDelta = round(EstRetDelta, 3), Theta = round(EstTheta, 3)))
+        }
       }
-    }
+    } # nSexes
+
     if (nSexes == 2) {
       EstSelA50_1 = ci_exp(params[2], ses[2])
       EstSelA50_2 = ci_exp(params[3], ses[3])
-      if (!is.na(SelDeltaVal)) {  # fixed slope
-        EstSelA95_1 = EstSelA50_1[1] + SelDeltaVal
-        EstSelA95_2 = EstSelA50_2[1] + SelDeltaVal
-        EstSelDelta_1 = c(SelDeltaVal,NA,NA)
-        EstSelDelta_2 = c(SelDeltaVal,NA,NA)
-      } else { # estimated slope
-        EstSelDelta_1 = ci_exp(params[4], ses[4])
-        EstSelDelta_2 = ci_exp(params[5], ses[5])
-        EstSelA95_1 = EstSelA50_1[1] + EstSelDelta_1[1]
-        EstSelA95_2 = EstSelA50_2[1] + EstSelDelta_2[1]
+      EstSelDelta_1 = ci_exp(params[4], ses[4])
+      EstSelDelta_2 = ci_exp(params[5], ses[5])
+      EstSelA95_1 = EstSelA50_1[1] + EstSelDelta_1[1]
+      EstSelA95_2 = EstSelA50_2[2] + EstSelDelta_2[2]
+      if (!is.na(EstRetenAtAge[1])) {
+        RetA50 = NA
+        RetDelta = NA
+      } else {
+        EstRetA50_1 = ci_exp(params[6], ses[6])
+        EstRetA50_2 = ci_exp(params[7], ses[7])
+        EstRetDelta_1 = ci_exp(params[8], ses[8])
+        EstRetDelta_2 = ci_exp(params[9], ses[9])
+        EstRetA95_1 = EstRetA50_1[1] + EstRetDelta_1[1]
+        EstRetA95_2 = EstRetA50_2[2] + EstRetDelta_2[2]
       }
+
       if (DistnType == 1) {
-        ParamEst = t(data.frame(FMort = round(EstFMort, 3), SelA50_1 = round(EstSelA50_1, 3), SelA50_2 = round(EstSelA50_2, 3),
-                                EstSelDelta_1 = round(EstSelDelta_1, 3), EstSelDelta_2 = round(EstSelDelta_2, 3)))
+        if (!is.na(EstRetenAtAge[1])) {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), SelA50_1 = round(EstSelA50_1, 3), SelA50_2 = round(EstSelA50_2, 3),
+                                  SelDelta_1 = round(EstSelDelta_1, 3), SelDelta_2 = round(EstSelDelta_2, 3)))
+        } else {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), SelA50_1 = round(EstSelA50_1, 3), SelA50_2 = round(EstSelA50_2, 3),
+                                  SelDelta_1 = round(EstSelDelta_1, 3), SelDelta_2 = round(EstSelDelta_2, 3),
+                                  RetA50_1 = round(EstRetA50_1, 3), RetA50_2 = round(EstRetA50_2, 3),
+                                  RetDelta_1 = round(EstRetDelta_1, 3), RetDelta_2 = round(EstRetDelta_2, 3)))
+        }
       }
       if (DistnType == 2) {
-        temp = ci(params[6], ses[6])
+        nparams = length(params)
+        temp = ci(params[nparams], ses[nparams])
         EstTheta = 1/(1 + exp(-temp))
-        ParamEst = t(data.frame(FMort = round(EstFMort, 3), SelA50_1 = round(EstSelA50_1, 3), SelA50_2 = round(EstSelA50_2, 3),
-                                EstSelDelta_1 = round(EstSelDelta_1, 3), EstSelDelta_2 = round(EstSelDelta_2, 3), EstTheta = round(EstTheta, 3)))
+        if (!is.na(EstRetenAtAge[1])) {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), SelA50_1 = round(EstSelA50_1, 3), SelA50_2 = round(EstSelA50_2, 3),
+                                  SelDelta_1 = round(EstSelDelta_1, 3), SelDelta_2 = round(EstSelDelta_2, 3),
+                                  EstTheta = round(EstTheta, 3)))
+        } else {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), SelA50_1 = round(EstSelA50_1, 3), SelA50_2 = round(EstSelA50_2, 3),
+                                  SelDelta_1 = round(EstSelDelta_1, 3), SelDelta_2 = round(EstSelDelta_2, 3),
+                                  RetA50_1 = round(EstRetA50_1, 3), RetA50_2 = round(EstRetA50_2, 3),
+                                  RetDelta_1 = round(EstRetDelta_1, 3), RetDelta_2 = round(EstRetDelta_2, 3),
+                                  EstTheta = round(EstTheta, 3)))
+        }
       }
-    }
+    } # nSexes
   }
-  if (NatMortType == 2) { # with error
+
+
+  if (NatMortType == 2) { # estimated M
     EstNatMort = ci_exp(params[2], ses[2])
     if (nSexes == 1) {
       EstSelA50 = ci_exp(params[3], ses[3])
-
-      if (!is.na(SelDeltaVal)) {  # fixed slope
-        EstSelA95 = EstSelA50[1] + SelDeltaVal
-        EstSelDelta = c(SelDeltaVal,NA,NA)
-      } else { # estimated slope
-        EstSelDelta = ci_exp(params[4], ses[4])
-        EstSelA95 = EstSelA50[1] + EstSelDelta[1]
+      EstSelDelta = ci_exp(params[4], ses[4])
+      EstSelA95 = EstSelA50[1] + EstSelDelta[1]
+      if (!is.na(EstRetenAtAge[1])) {
+        EstRetA50 = NA
+        EstRetDelta = NA
+      } else {
+        EstRetA50 = ci_exp(params[5], ses[5])
+        EstRetDelta = ci_exp(params[6], ses[6])
+        EstRetA95 = EstRetA50[1] + EstRetDelta[1]
       }
-
       if (DistnType == 1) {
-        EstTheta = NA
-        ParamEst = t(data.frame(FMort = round(EstFMort, 3), NatMort = round(EstNatMort, 3), SelA50 = round(EstSelA50, 3), EstSelDelta = round(EstSelDelta, 3)))
+        if (!is.na(EstRetenAtAge[1])) {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), NatMort = round(EstNatMort, 3), SelA50 = round(EstSelA50, 3), EstSelDelta = round(EstSelDelta, 3)))
+        } else {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), NatMort = round(EstNatMort, 3), SelA50 = round(EstSelA50, 3), EstSelDelta = round(EstSelDelta, 3),
+                                  RetA50 = round(EstRetA50, 3), RetDelta = round(EstRetDelta, 3)))
+        }
       }
       if (DistnType == 2) {
-        temp = ci(params[5], ses[5])
+        nparams = length(params)
+        temp = ci(params[nparams], ses[nparams])
         EstTheta = 1/(1 + exp(-temp))
-        ParamEst = t(data.frame(FMort = round(EstFMort, 3), NatMort = round(EstNatMort, 3), SelA50 = round(EstSelA50, 3),
-                                EstSelDelta = round(EstSelDelta, 3), Theta = round(EstTheta, 3)))
+        if (!is.na(EstRetenAtAge[1])) {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), NatMort = round(EstNatMort, 3), SelA50 = round(EstSelA50, 3), EstSelDelta = round(EstSelDelta, 3),
+                                  Theta = round(EstTheta, 3)))
+        } else {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), NatMort = round(EstNatMort, 3), SelA50 = round(EstSelA50, 3), EstSelDelta = round(EstSelDelta, 3),
+                                  RetA50 = round(EstRetA50, 3), RetDelta = round(EstRetDelta, 3), Theta = round(EstTheta, 3)))
+        }
       }
     }
+
     if (nSexes == 2) {
       EstSelA50_1 = ci_exp(params[3], ses[3])
       EstSelA50_2 = ci_exp(params[4], ses[4])
-
-      if (!is.na(SelDeltaVal)) {  # fixed slope
-        EstSelA95_1 = EstSelA50_1[1] + SelDeltaVal
-        EstSelA95_2 = EstSelA50_2[1] + SelDeltaVal
-        EstSelDelta_1 = c(SelDeltaVal,NA,NA)
-        EstSelDelta_2 = c(SelDeltaVal,NA,NA)
-      } else {  # estimated slope
-        EstSelDelta_1 = ci_exp(params[5], ses[5])
-        EstSelDelta_2 = ci_exp(params[6], ses[6])
-        EstSelA95_1 = EstSelA50_1[1] + EstSelDelta_1[1]
-        EstSelA95_2 = EstSelA50_2[1] + EstSelDelta_2[1]
+      EstSelDelta_1 = ci_exp(params[5], ses[5])
+      EstSelDelta_2 = ci_exp(params[6], ses[6])
+      EstSelA95_1 = EstSelA50_1[1] + EstSelDelta_1[1]
+      EstSelA95_2 = EstSelA50_2[2] + EstSelDelta_2[2]
+      if (!is.na(EstRetenAtAge[1])) {
+        RetA50 = NA
+        RetDelta = NA
+      } else {
+        EstRetA50_1 = ci_exp(params[7], ses[7])
+        EstRetA50_2 = ci_exp(params[8], ses[8])
+        EstRetDelta_1 = ci_exp(params[9], ses[9])
+        EstRetDelta_2 = ci_exp(params[10], ses[10])
+        EstRetA95_1 = EstRetA50_1[1] + EstRetDelta_1[1]
+        EstRetA95_2 = EstRetA50_2[2] + EstRetDelta_2[2]
       }
-      EstSelA95_1 = EstSelA50_1 + EstSelDelta_1
-      EstSelA95_2 = EstSelA50_2 + EstSelDelta_2
+
       if (DistnType == 1) {
-        EstTheta = NA
-        EstTheta = NA
-        ParamEst = t(data.frame(FMort = round(EstFMort, 3), NatMort = round(EstNatMort, 3), SelA50_1 = round(EstSelA50_1, 3), SelA50_2 = round(EstSelA50_2, 3),
-                                EstSelDelta_1 = round(EstSelDelta_1, 3), EstSelDelta_2 = round(EstSelDelta_2, 3)))
+        if (!is.na(EstRetenAtAge[1])) {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), NatMort = round(EstNatMort, 3),
+                                  SelA50_1 = round(EstSelA50_1, 3), SelA50_2 = round(EstSelA50_2, 3),
+                                  SelDelta_1 = round(EstSelDelta_1, 3), SelDelta_2 = round(EstSelDelta_2, 3)))
+        } else {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), NatMort = round(EstNatMort, 3),
+                                  SelA50_1 = round(EstSelA50_1, 3), SelA50_2 = round(EstSelA50_2, 3),
+                                  SelDelta_1 = round(EstSelDelta_1, 3), SelDelta_2 = round(EstSelDelta_2, 3),
+                                  RetA50_1 = round(EstRetA50_1, 3), RetA50_2 = round(EstRetA50_2, 3),
+                                  RetDelta_1 = round(EstRetDelta_1, 3), RetDelta_2 = round(EstRetDelta_2, 3)))
+        }
       }
       if (DistnType == 2) {
-        temp = ci(params[7], ses[7])
+        nparams = length(params)
+        temp = ci(params[nparams], ses[nparams])
         EstTheta = 1/(1 + exp(-temp))
-        ParamEst = t(data.frame(FMort = round(EstFMort, 3), NatMort = round(EstNatMort, 3), SelA50_1 = round(EstSelA50_1, 3), SelA50_2 = round(EstSelA50_2, 3),
-                                EstSelDelta_1 = round(EstSelDelta_1, 3), EstSelDelta_2 = round(EstSelDelta_2, 3), EstTheta = round(EstTheta, 3)))
+        if (!is.na(EstRetenAtAge[1])) {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), NatMort = round(EstNatMort, 3),
+                                  SelA50_1 = round(EstSelA50_1, 3), SelA50_2 = round(EstSelA50_2, 3),
+                                  SelDelta_1 = round(EstSelDelta_1, 3), SelDelta_2 = round(EstSelDelta_2, 3),
+                                  EstTheta = round(EstTheta, 3)))
+        } else {
+          ParamEst = t(data.frame(FMort = round(EstFMort, 3), NatMort = round(EstNatMort, 3),
+                                  SelA50_1 = round(EstSelA50_1, 3), SelA50_2 = round(EstSelA50_2, 3),
+                                  SelDelta_1 = round(EstSelDelta_1, 3), SelDelta_2 = round(EstSelDelta_2, 3),
+                                  RetA50_1 = round(EstRetA50_1, 3), RetA50_2 = round(EstRetA50_2, 3),
+                                  RetDelta_1 = round(EstRetDelta_1, 3), RetDelta_2 = round(EstRetDelta_2, 3),
+                                  EstTheta = round(EstTheta, 3)))
+        }
       }
-    }
+    } # nSexes
   }
   colnames(ParamEst) = c("Estimate", "lw_95%CL", "up_95%CL")
-  if (!is.na(EstSelA95)) {
-    EstSelA50_1 = NA
-    EstSelA50_2 = NA
-    EstSelA95_1 = NA
-    EstSelA95_2 = NA
-  }
-  else {
-    EstSelA50 = NA
-    EstSelA95 = NA
-  }
-  result = list(ParamEst = ParamEst, EstFMort = EstFMort, EstSelA50 = EstSelA50,
-                EstSelA95 = EstSelA95, EstSelA50_1 = EstSelA50_1, EstSelA95_1 = EstSelA95_1,
-                EstSelA50_2 = EstSelA50_2, EstSelA95_2 = EstSelA95_2,
-                EstNatMort = EstNatMort, EstTheta = EstTheta)
+
+  result = list(ParamEst = ParamEst,
+                EstFMort = EstFMort,
+                EstNatMort = EstNatMort,
+                EstTheta = EstTheta,
+                EstSelA50 = EstSelA50,
+                EstSelDelta = EstSelDelta,
+                EstRetA50 = EstRetA50,
+                EstRetDelta = EstRetDelta,
+                EstSelA50_1 = EstSelA50_1,
+                EstSelDelta_1 = EstSelDelta_1,
+                EstRetA50_1 = EstRetA50_1,
+                EstRetDelta_1 = EstRetDelta_1,
+                EstSelA50_2 = EstSelA50_2,
+                EstSelDelta_2 = EstSelDelta_2,
+                EstRetA50_2 = EstRetA50_2,
+                EstRetDelta_2 = EstRetDelta_2)
+
   return(result)
+}
+
+#' Get results from a catch curve assuming logistic gear selectivity and retention parameters
+#'
+#' This function fits a catch curve with an asymptotic, age-based logistic selectivity curve,
+#' to a sample of fish age frequency data, by minimising either a multinomial or Dirichlet
+#' multinomial the negative log-likelihood associated with the parameters and data, using nlminb.
+#' It provides various statistical outputs including convergence statistics, parameter estimates
+#' and associated 95 percent confidence limits and associated variance-covariance matrix, calculated
+#' using the MASS package
+#'
+#' @param params estimated model parameters
+#' @param EstRetenAtAge Retention at age (user specified). Set to NA if estimating retention params, or vector of
+#' retention probabilities if only estimating gear selectivity params.
+#' @param ses standard errors calculated for each of the estimated model parameter
+#' @param nSexes 1 or 2
+#' @param DistnType 1 = Multinomial, 2 = Dirichlet multinomial
+#' @param NatMortType 1 = fixed, 2 = estimated with prior
+#' @param NatMort # Natural mortality
+#' @param NatMort_sd # standard deviation for natural mortality (log space)
+#' @param DiscMort # proportion of any released fish that die
+#' @param MinAge # minimum age considered by model
+#' @param MaxAge # maximum age considered by model
+#' @param ObsRetAgeFreq # observed age data for retained fish
+#' @param ObsDiscAgeFreq # observed age data for discarded fish. Can be entered in as NA.
+#'
+#' @return All estimated parameters and 95 percent CLs (ParamEst), and also for estimates of individual selectivity parameters
+#' # library(L3Assess)
+#' # library(MCMCpack)  # rdirichlet
+#' # ****************************************************************************
+#' # simulate data and fit to retained catch sample from multinomial distribution
+#' # ****************************************************************************
+#' # Simulate data - single sex
+#' set.seed(123)
+#' DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+#' Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
+#' SampleSize = 500
+#' MinAge = 1
+#' MaxAge = 40
+#' Ages = MinAge:MaxAge
+#' nAges = length(Ages)
+#' SelA50 = 4
+#' SelA95 = 5.5
+#' EstRetenAtAge <- rep(1,nAges)
+#' DiscMort = 0
+#' NatMort = 0.12
+#' FMort = 0.1
+#' res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+#'                          RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+#' ObsRetAgeFreq = as.vector(unlist(res$RetCatchSample)) # input as vector for single sex model
+#' ObsDiscAgeFreq = NA
+#' # Specify catch curve model and required inputs for that model
+#' nSexes = 1
+#' DistnType = 1 # 1 = Multinomial, 2 = Dirichlet multinomial
+#' NatMortType = 1 # 1 = fixed, 2 = estimated with prior
+#' NatMort = 0.12
+#' NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
+#' DiscMort = 0
+#' Init_FMort = 0.2
+#' InitFishMort_logit = log(Init_FMort / (2 - Init_FMort)) # logit transform (so F is always between 0 and 2)
+#' Init_SelA50 = 3.5
+#' Init_SelDelta = 2
+#' params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta)))
+#' res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
+#' res$ParamEst
+#' # ****************************************************************************
+#' # simulate data and fit to retained catch sample from multinomial distribution
+#' # ****************************************************************************
+#' # Simulate data - single sex
+#' set.seed(123)
+#' DistnType = 2 # 1=multinomial, 2=Dirichlet multinomial
+#' Theta = 0.3 # Smaller value # smaller value = greater dispersion (between 0 and 1)
+#' SampleSize = 500
+#' MinAge = 1
+#' MaxAge = 40
+#' Ages = MinAge:MaxAge
+#' nAges = length(Ages)
+#' SelA50 = 4
+#' SelA95 = 5.5
+#' EstRetenAtAge <- rep(1,nAges)
+#' DiscMort = 0
+#' NatMort = 0.12
+#' FMort = 0.1
+#' res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+#'                          RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+#' ObsRetAgeFreq = as.vector(unlist(res$RetCatchSample)) # input as vector for single sex model
+#' ObsDiscAgeFreq = NA
+#' # Specify catch curve model and required inputs for that model
+#' nSexes = 1
+#' DistnType = 2 # 1 = Multinomial, 2 = Dirichlet multinomial
+#' NatMortType = 1 # 1 = fixed, 2 = estimated with prior
+#' NatMort = 0.12
+#' NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
+#' DiscMort = 0
+#' Init_FMort = 0.2
+#' InitFishMort_logit = log(Init_FMort / (2 - Init_FMort)) # logit transform (so F is always between 0 and 2)
+#' Init_SelA50 = 3.5
+#' Init_SelDelta = 2
+#' Init_theta = 0.35
+#' Init_theta_logit = log(Init_theta/(1-Init_theta)) # logit transform (so theta is always between 0 and 1)
+#' params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta)),Init_theta_logit)
+#' res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
+#' res$ParamEst
+#' # ****************************************************************************************
+#' # simulate data and fit to retained + discarded catch sample from multinomial distribution
+#' # ****************************************************************************************
+#' # Simulate data - single sex
+#' set.seed(123)
+#' DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+#' Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
+#' SampleSize = 500
+#' MinAge = 1
+#' MaxAge = 40
+#' Ages = MinAge:MaxAge
+#' nAges = length(Ages)
+#' SelA50 = 4
+#' SelA95 = 5.5
+#' RetA50 = 6
+#' RetA95 = 8
+#' EstRetenAtAge = NA
+#' DiscMort = 0
+#' NatMort = 0.12
+#' FMort = 0.1
+#' res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+#'                          RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+#' ObsRetAgeFreq = as.vector(unlist(res$RetCatchSample)) # input as vector for single sex model
+#' ObsDiscAgeFreq = as.vector(unlist(res$DiscCatchSample))
+#' # Specify catch curve model and required inputs for that model
+#' nSexes = 1
+#' DistnType = 1 # 1 = Multinomial, 2 = Dirichlet multinomial
+#' NatMortType = 1 # 1 = fixed, 2 = estimated with prior
+#' NatMort = 0.12
+#' NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
+#' DiscMort = 0
+#' Init_FMort = 0.2
+#' InitFishMort_logit = log(Init_FMort / (2 - Init_FMort)) # logit transform (so F is always between 0 and 2)
+#' Init_SelA50 = 3.5
+#' Init_SelDelta = 2
+#' Init_RetA50 = 5
+#' Init_RetDelta = 2
+#' params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta, Init_RetA50, Init_RetDelta)))
+#' res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
+#' res$ParamEst
+#' # **************************************************************************************************
+#' # simulate data and fit to retained + discarded catch sample from Dirichlet multinomial distribution
+#' # **************************************************************************************************
+#' # Simulate data - single sex
+#' set.seed(123)
+#' DistnType = 2 # 1=multinomial, 2=Dirichlet multinomial
+#' Theta = 0.3 # Smaller value # smaller value = greater dispersion (between 0 and 1)
+#' SampleSize = 500
+#' MinAge = 1
+#' MaxAge = 40
+#' Ages = MinAge:MaxAge
+#' nAges = length(Ages)
+#' SelA50 = 4
+#' SelA95 = 5.5
+#' RetA50 = 6
+#' RetA95 = 8
+#' EstRetenAtAge = NA
+#' DiscMort = 0
+#' NatMort = 0.12
+#' FMort = 0.1
+#' res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+#'                          RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+#' ObsRetAgeFreq = as.vector(unlist(res$RetCatchSample)) # input as vector for single sex model
+#' ObsDiscAgeFreq = as.vector(unlist(res$DiscCatchSample))
+#' # Specify catch curve model and required inputs for that model
+#' nSexes = 1
+#' DistnType = 2 # 1 = Multinomial, 2 = Dirichlet multinomial
+#' NatMortType = 1 # 1 = fixed, 2 = estimated with prior
+#' NatMort = 0.12
+#' NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
+#' DiscMort = 0
+#' Init_FMort = 0.2
+#' InitFishMort_logit = log(Init_FMort / (2 - Init_FMort)) # logit transform (so F is always between 0 and 2)
+#' Init_SelA50 = 3.5
+#' Init_SelDelta = 2
+#' Init_RetA50 = 5
+#' Init_RetDelta = 2
+#' Init_theta = 0.35
+#' Init_theta_logit = log(Init_theta/(1-Init_theta)) # logit transform (so theta is always between 0 and 1)
+#' params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta, Init_RetA50, Init_RetDelta)), Init_theta_logit)
+#' res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
+#' res$ParamEst
+#' # ********************************************************************************************************
+#' # simulate data and fit to retained catch sample from multinomial distribution, estimate natural mortality
+#' # ********************************************************************************************************
+#' # Simulate data - single sex
+#' set.seed(123)
+#' DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+#' Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
+#' SampleSize = 500
+#' MinAge = 1
+#' MaxAge = 40
+#' Ages = MinAge:MaxAge
+#' nAges = length(Ages)
+#' SelA50 = 4
+#' SelA95 = 5.5
+#' EstRetenAtAge <- rep(1,nAges)
+#' DiscMort = 0
+#' NatMort = 0.12
+#' FMort = 0.1
+#' res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+#'                          RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+#' ObsRetAgeFreq = as.vector(unlist(res$RetCatchSample)) # input as vector for single sex model
+#' ObsDiscAgeFreq = NA
+#' # Specify catch curve model and required inputs for that model
+#' nSexes = 1
+#' DistnType = 1 # 1 = Multinomial, 2 = Dirichlet multinomial
+#' NatMortType = 2 # 1 = fixed, 2 = estimated with prior
+#' NatMort = 0.12
+#' NatMort_sd = 0.15 # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
+#' DiscMort = 0
+#' Init_FMort = 0.2
+#' InitFishMort_logit = log(Init_FMort / (2 - Init_FMort)) # logit transform (so F is always between 0 and 2)
+#' Init_NatMort = 0.15
+#' Init_SelA50 = 3.5
+#' Init_SelDelta = 2
+#' params = c(InitFishMort_logit, log(c(Init_NatMort, Init_SelA50, Init_SelDelta)))
+#' res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
+#' res$ParamEst
+#' # ********************************************************************************************************************
+#' # simulate data and fit to retained + discarded catch sample from multinomial distribution, estimate natural mortality
+#' # ********************************************************************************************************************
+#' # Simulate data - single sex
+#' set.seed(123)
+#' DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+#' Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
+#' SampleSize = 500
+#' MinAge = 1
+#' MaxAge = 40
+#' Ages = MinAge:MaxAge
+#' nAges = length(Ages)
+#' SelA50 = 4
+#' SelA95 = 5.5
+#' RetA50 = 6
+#' RetA95 = 8
+#' EstRetenAtAge = NA
+#' DiscMort = 0
+#' NatMort = 0.12
+#' FMort = 0.1
+#' res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+#'                          RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+#' ObsRetAgeFreq = as.vector(unlist(res$RetCatchSample)) # input as vector for single sex model
+#' ObsDiscAgeFreq = as.vector(unlist(res$DiscCatchSample))
+#' # Specify catch curve model and required inputs for that model
+#' nSexes = 1
+#' DistnType = 1 # 1 = Multinomial, 2 = Dirichlet multinomial
+#' NatMortType = 2 # 1 = fixed, 2 = estimated with prior
+#' NatMort = 0.12
+#' NatMort_sd = 0.15 # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
+#' DiscMort = 0
+#' Init_FMort = 0.2
+#' InitFishMort_logit = log(Init_FMort / (2 - Init_FMort)) # logit transform (so F is always between 0 and 2)
+#' Init_NatMort = 0.15
+#' Init_SelA50 = 3.5
+#' Init_SelDelta = 2
+#' Init_RetA50 = 5
+#' Init_RetDelta = 2
+#' params = c(InitFishMort_logit, log(c(Init_NatMort, Init_SelA50, Init_SelDelta, Init_RetA50, Init_RetDelta)))
+#' res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
+#' res$ParamEst
+#' # ****************************************************************************
+#' # simulate data and fit to retained catch sample from multinomial distribution
+#' # ****************************************************************************
+#' # simulate data - two sexes
+#' set.seed(123)
+#' DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+#' Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
+#' SampleSize = 500
+#' MinAge = 1
+#' MaxAge = 40
+#' Ages = MinAge:MaxAge
+#' nAges = length(Ages)
+#' # two sex
+#' SelA50 = c(3,3.5)
+#' SelA95 = c(5,5.5)
+#' RetA50 = NA
+#' RetA95 = NA
+#' EstRetenAtAge=rep(1,nAges)
+#' DiscMort = 0
+#' NatMort = 0.12
+#' FMort = 0.1
+#' res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+#'                          RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+#' ObsRetAgeFreq = res$RetCatchSample # two sex model
+#' ObsDiscAgeFreq = NA
+#' # fit model
+#' nSexes = 2
+#' DistnType = 1 # 1 = Multinomial, 2 = Dirichlet multinomial
+#' NatMortType = 1 # 1 = fixed, 2 = estimated with prior
+#' NatMort = 0.12
+#' NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
+#' DiscMort = 0
+#' Init_FMort = 0.15
+#' InitFishMort_logit = log(Init_FMort / (2 - Init_FMort)) # logit transform (so F is always between 0 and 2)
+#' Init_SelA50 = c(3.5,3.5)
+#' Init_SelDelta = c(2,2)
+#' EstRetenAtAge=rep(1,nAges)
+#' params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta)))
+#' res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
+#' res$ParamEst
+#' # **************************************************************************************
+#' # simulate data and fit to retained catch sample from Dirichlet multinomial distribution
+#' # **************************************************************************************
+#' # simulate data-  two sexes
+#' set.seed(123)
+#' DistnType = 2 # 1=multinomial, 2=Dirichlet multinomial
+#' Theta = 0.3 # Smaller value # smaller value = greater dispersion (between 0 and 1)
+#' SampleSize = 500
+#' MinAge = 1
+#' MaxAge = 40
+#' Ages = MinAge:MaxAge
+#' nAges = length(Ages)
+#' # two sex
+#' SelA50 = c(3,3.5)
+#' SelA95 = c(5,5.5)
+#' RetA50 = NA
+#' RetA95 = NA
+#' EstRetenAtAge=rep(1,nAges)
+#' DiscMort = 0
+#' NatMort = 0.12
+#' FMort = 0.1
+#' res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+#'                          RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+#' ObsRetAgeFreq = res$RetCatchSample # two sex model
+#' ObsDiscAgeFreq = NA # two sex model
+#' # fit model
+#' nSexes = 2
+#' DistnType = 2 # 1 = Multinomial, 2 = Dirichlet multinomial
+#' NatMortType = 1 # 1 = fixed, 2 = estimated with prior
+#' NatMort = 0.12
+#' NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
+#' DiscMort = 0
+#' Init_FMort = 0.15
+#' InitFishMort_logit = log(Init_FMort / (2 - Init_FMort)) # logit transform (so F is always between 0 and 2)
+#' Init_SelA50 = c(3.5,3.5)
+#' Init_SelDelta = c(2,2)
+#' EstRetenAtAge=rep(1,nAges)
+#' Init_theta = 0.35
+#' Init_theta_logit = log(Init_theta/(1-Init_theta)) # logit transform (so theta is always between 0 and 1)
+#' params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta)), Init_theta_logit)
+#' res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
+#' res$ParamEst
+#' # *****************************************************************************************
+#' # simulate data and fit to retained and discard catch samples from multinomial distribution
+#' # *****************************************************************************************
+#' # simulate  - two sexes
+#' set.seed(123)
+#' DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+#' Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
+#' SampleSize = 500
+#' MinAge = 1
+#' MaxAge = 40
+#' Ages = MinAge:MaxAge
+#' nAges = length(Ages)
+#' # two sex
+#' SelA50 = c(3,3.5)
+#' SelA95 = c(5,5.5)
+#' RetA50 = c(6,6.5)
+#' RetA95 = c(8,8.5)
+#' EstRetenAtAge=NA
+#' DiscMort = 0
+#' NatMort = 0.12
+#' FMort = 0.1
+#' res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+#'                          RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+#' ObsRetAgeFreq = res$RetCatchSample # two sex model
+#' ObsDiscAgeFreq = res$DiscCatchSample # two sex model
+#' # fit model
+#' nSexes = 2
+#' DistnType = 1 # 1 = Multinomial, 2 = Dirichlet multinomial
+#' NatMortType = 1 # 1 = fixed, 2 = estimated with prior
+#' NatMort = 0.12
+#' NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
+#' DiscMort = 0
+#' Init_FMort = 0.15
+#' InitFishMort_logit = log(Init_FMort / (2 - Init_FMort)) # logit transform (so F is always between 0 and 2)
+#' Init_SelA50 = c(3.5,3.5)
+#' Init_SelDelta = c(2,2)
+#' EstRetenAtAge = NA
+#' Init_RetA50 = c(7,7)
+#' Init_RetDelta = c(2,2)
+#' params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta, Init_RetA50, Init_RetDelta)))
+#' res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
+#' res$ParamEst
+#' # ***************************************************************************************************
+#' # simulate data and fit to retained and discard catch samples from Dirichlet multinomial distribution
+#' # ***************************************************************************************************
+#' # simulate data - two sexes
+#' set.seed(123)
+#' DistnType = 2 # 1=multinomial, 2=Dirichlet multinomial
+#' Theta = 0.3 # Smaller value # smaller value = greater dispersion (between 0 and 1)
+#' SampleSize = 500
+#' MinAge = 1
+#' MaxAge = 40
+#' Ages = MinAge:MaxAge
+#' nAges = length(Ages)
+#' # two sex
+#' SelA50 = c(3,3.5)
+#' SelA95 = c(5,5.5)
+#' RetA50 = c(6,6.5)
+#' RetA95 = c(8,8.5)
+#' EstRetenAtAge=NA
+#' DiscMort = 0
+#' NatMort = 0.12
+#' FMort = 0.1
+#' res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+#'                          RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+#' ObsRetAgeFreq = res$RetCatchSample # two sex model
+#' ObsDiscAgeFreq = res$DiscCatchSample # two sex model
+#' # fit model
+#' nSexes = 2
+#' DistnType = 2 # 1 = Multinomial, 2 = Dirichlet multinomial
+#' NatMortType = 1 # 1 = fixed, 2 = estimated with prior
+#' NatMort = 0.12
+#' NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
+#' DiscMort = 0
+#' Init_FMort = 0.15
+#' InitFishMort_logit = log(Init_FMort / (2 - Init_FMort)) # logit transform (so F is always between 0 and 2)
+#' Init_SelA50 = c(3.5,3.5)
+#' Init_SelDelta = c(2,2)
+#' EstRetenAtAge = NA
+#' Init_RetA50 = c(7,7)
+#' Init_RetDelta = c(2,2)
+#' Init_theta = 0.35
+#' Init_theta_logit = log(Init_theta/(1-Init_theta)) # logit transform (so theta is always between 0 and 1)
+#' params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta, Init_RetA50, Init_RetDelta)),Init_theta_logit)
+#' res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
+#' res$ParamEst
+#' #'
+#' @export
+GetLogisticCatchCurveResults <- function(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+                                          ObsRetAgeFreq, ObsDiscAgeFreq)
+{
+
+  # fit model using nlminb and save outputs
+  nlmb = nlminb(params, Calculate_NLL_LogisticCatchCurve)
+  hess.out = optimHess(nlmb$par, Calculate_NLL_LogisticCatchCurve)
+  vcov.Params = solve(hess.out)
+  ses = sqrt(diag(vcov.Params))
+  nll = nlmb$objective
+  convergence = nlmb$convergence
+  params = nlmb$par
+  vcov.params = vcov.Params
+
+  # compute parameter correlation matrix
+  temp = diag(1/sqrt(diag(vcov.Params)))
+  cor.Params=temp %*% vcov.Params %*% temp
+
+  # get parameter estimates and associated 95% CLs, in normal space
+  res = GetParamEst_LogisticCatchCurve(params, EstRetenAtAge, ses, nSexes, DistnType, NatMortType)
+  ParamEst = res$ParamEst
+  if (DistnType == 2) EstTheta = res$EstTheta
+
+  # get selectivity and mortality at age outputs
+  EstFMort = res$EstFMort[1]
+  if (NatMortType == 1) EstNatMort = NatMort
+  if (NatMortType == 2) EstNatMort = res$EstNatMort
+  if (nSexes == 1) {
+    SelA50 = res$EstSelA50[1]; SelDelta = SelA50 + res$EstSelDelta[1]
+    RetA50 = res$EstRetA50[1]; RetDelta = RetA50 + res$EstRetDelta[1]
+  }
+  if (nSexes == 2) {
+    SelA50 = c(res$EstSelA50_1[1],res$EstSelA50_2[1])
+    SelDelta = c(res$EstSelDelta_1[1],res$EstSelDelta_2[1])
+    RetA50 = c(res$EstRetA50_1[1],res$EstRetA50_2[1])
+    RetDelta = c(res$EstRetDelta_1[1],res$EstRetDelta_2[1])
+  }
+  SelA95 = SelA50 + SelDelta
+  RetA95 = RetA50 + RetDelta
+
+  Res=CalcSurvAndCatch_LogisticCatchCurve(MinAge, MaxAge, SelA50, SelA95, RetA50, RetA95, EstRetenAtAge, EstNatMort, EstFMort, DiscMort)
+
+  # Get estimates and 95% CLs from resampling
+  res = GetResampResults_LogisticCatchCurve(params, vcov.params, EstRetenAtAge, nSexes, DistnType, NatMortType,
+                                            EstNatMort, EstFMort, DiscMort, Ages, ObsRetAgeFreq, ObsDiscAgeFreq)
+
+  # Dirichlet multinomial effective sample size
+  EffSampSize = NA
+  if (DistnType == 2) {
+    if (nSexes == 1) {
+      if (!all(is.na(ObsDiscAgeFreq))) {
+        InputSampSize = sum(ObsDiscAgeFreq) + sum(ObsRetAgeFreq)
+      } else {
+        InputSampSize = sum(ObsRetAgeFreq)
+      }
+    }
+    if (nSexes == 2) {
+      if (!all(is.na(ObsDiscAgeFreq))) {
+        InputSampSize = sum(ObsDiscAgeFreq) + sum(ObsRetAgeFreq)
+      } else {
+        InputSampSize = sum(ObsRetAgeFreq)
+      }
+    }
+    temp = ((1 + (EstTheta*sum(InputSampSize))) / (1 + EstTheta))
+    EffSampSize <- t(data.frame(EffSampSize = temp))
+    colnames(EffSampSize) = c("Estimate", "lw_95%CL", "up_95%CL")
+  }
+
+  # get Laplace approximate to posterior estimate for mean of M, when estimated with a prior
+  NatMort_PosteriorMeanLaplaceApprox = NA
+  if (NatMortType == 2) NatMort_PosteriorMeanLaplaceApprox = exp(params[2] + 0.5 * ses[2]^2)
+  TotSampleSize = sum(ObsRetAgeFreq, ObsDiscAgeFreq)
+
+  ModelDiag = list(Ages=Res$Ages,
+                   nSexes=Res$nSexes,
+                   GearSelAtAge=Res$GearSelAtAge,
+                   RetenAtAge=Res$RetenAtAge,
+                   LandSelAtAge=Res$LandSelAtAge,
+                   DiscSelAtAge=Res$DiscSelAtAge,
+                   LandFAtAge=Res$LandFAtAge,
+                   DiscFAtAge=Res$DiscFAtAge,
+                   FAtAge=Res$FAtAge,
+                   ZAtAge=Res$ZAtAge,
+                   N=Res$N,
+                   RetCatchAtAge=Res$RetCatchAtAge,
+                   DiscCatchAtAge=Res$DiscCatchAtAge,
+                   RetPropCatchAtAge=Res$RetPropCatchAtAge,
+                   DiscPropCatchAtAge=Res$DiscPropCatchAtAge,
+                   lnEstFMort.se = ses[1],
+                   lnEstSelA50.se = ses[2],
+                   lnEstFSelA95.se = ses[3],
+                   Estparams = nlmb$par,
+                   NatMort_PosteriorMeanLaplaceApprox = NatMort_PosteriorMeanLaplaceApprox,
+                   sims = res$sims,
+                   SelA50.sim = res$SelA50.sim,
+                   RetA50.sim = res$RetA50.sim,
+                   SelDelta.sim = res$SelDelta.sim,
+                   RetDelta.sim = res$RetDelta.sim,
+                   SelA95.sim = res$SelA95.sim,
+                   RetA95.sim = res$RetA95.sim,
+                   FMort.sim = res$FMort.sim,
+                   EstTheta.sim = res$EstTheta.sim,
+                   GearSelAtAge.sim = res$GearSelAtAge.sim,
+                   RetenAtAge.sim = res$RetenAtAge.sim,
+                   LandSelAtAge.sim = res$LandSelAtAge.sim,
+                   DiscSelAtAge.sim = res$DiscSelAtAge.sim,
+                   FAtAge.sim = res$FAtAge.sim,
+                   LandFAtAge.sim = res$LandFAtAge.sim,
+                   DiscFAtAge.sim = res$DiscFAtAge.sim,
+                   ZAtAge.sim = res$ZAtAge.sim,
+                   N.sim = res$N.sim,
+                   RetCatchAtAge.sim = res$RetCatchAtAge.sim,
+                   DiscCatchAtAge.sim = res$DiscCatchAtAge.sim,
+                   RetPropCatchAtAge.sim = res$RetPropCatchAtAge.sim,
+                   DiscPropCatchAtAge.sim = res$DiscPropCatchAtAge.sim,
+                   EstRetFreq.sim = res$EstRetFreq.sim,
+                   EstDiscFreq.sim = res$EstDiscFreq.sim,
+                   EstRetFreq = res$EstRetFreq,
+                   EstRetFreq_Zlow = res$EstRetFreq_Zlow,
+                   EstRetFreq_Zup = res$EstRetFreq_Zup,
+                   EstDiscFreq = res$EstDiscFreq,
+                   EstDiscFreq_Zlow = res$EstDiscFreq_Zlow,
+                   EstDiscFreq_Zup = res$EstDiscFreq_Zup)
+
+  results = list(nll = nll,
+                 convergence = convergence,
+                 TotSampleSize = TotSampleSize,
+                 ParamEst = ParamEst,
+                 ParamSims = res$ParamSims,
+                 EstFMort = EstFMort,
+                 EstFMort_se = ses[1],
+                 vcov.Params = vcov.Params,
+                 cor.Params = cor.Params,
+                 EffSampSize = EffSampSize,
+                 ModelDiag = ModelDiag)
+
+  return(results)
+
 }
 
 #' Get selectivity at age, and fishing and total mortality at age
@@ -13349,7 +14219,7 @@ GetSelAndMortAtAge_LogisticCatchCurve<- function(params, nSexes, EstFMort, Ages,
 
 }
 
-#' Get estimates of parameters with uncertainty and frequency at age from resampling
+#' Get estimates of parameters, selectivity and mortality vector and frequency at age from resampling
 #'
 #' This function returns values estimates of parameters with uncertainty and frequency at age from resampling
 #' (which are then subsequently outputted in the function GetLogisticCatchCurveResults)
@@ -13359,196 +14229,371 @@ GetSelAndMortAtAge_LogisticCatchCurve<- function(params, nSexes, EstFMort, Ages,
 #' @param params model parameters log(c(FMort, SelA50, SelDelta) for multinomial NLL or
 #' log(c(FMort, SelA50, SelDelta, theta) for Dirichlet multinomial NLL
 #' @param vcov.params variance-covarience matrix for estimated parameters
-#' @param SelDeltaVal NA, or fixed value if not estimating this parameter
+#' @param EstRetenAtAge NA, or fixed vector inputted by user
 #' @param nSexes 1 or 2
 #' @param DistnType 1 = Multinomial, 2 = Dirichlet multinomial
 #' @param NatMortType 1 = fixed, 2 = estimated with prior
-#' @param Ages ages considered in analysis
+#' @param EstNatMort Natural mortality
+#' @param EstFMort Fully-selected fishing mortality
+#' @param DiscMort Proportion of discarded fish that die (if any discarding)
+#' @param Ages ages considered by the model
+#' @param ObsRetAgeFreq observed age data for retained fish
+#' @param ObsDiscAgeFreq observed age data for discarded fish
 #'
-#' @return all values for resampled, estimated parameters (sims), estimates from resampling of estimated
-#' frequencies at age with 95 percent CLs, either for combined or separate sexes (EstFreq.sim_1, EstFreq.sim_2,
-#' EstFreq, EstFreq_Zlow, EstFreq_Zup, EstFreq_Zlow_2, EstFreq_Zup_2), and values for individual parameters (ParamSims)
-GetResampResults_LogisticCatchCurve <- function (params, vcov.params, SelDeltaVal, nSexes, DistnType, NatMortType, Ages)
+#' @return sims, ParamSims, SelA50.sim, RetA50.sim, SelDelta.sim, RetDelta.sim, SelA95.sim, RetA95.sim
+#' FMort.sim, EstTheta.sim, GearSelAtAge.sim, RetenAtAge.sim, LandSelAtAge.sim, DiscSelAtAge.sim, FAtAge.sim
+#' LandFAtAge.sim, DiscFAtAge.sim, ZAtAge.sim, RetCatchAtAge.sim, DiscCatchAtAge.sim, RetPropCatchAtAge.sim,
+#' DiscPropCatchAtAge.sim, EstRetFreq.sim, EstDiscFreq.sim
+#'
+GetResampResults_LogisticCatchCurve <- function (params, vcov.params, EstRetenAtAge, nSexes, DistnType, NatMortType,
+                                                 EstNatMort, EstFMort, DiscMort, Ages, ObsRetAgeFreq, ObsDiscAgeFreq)
 {
   nReps = 1000
+  nAges = length(Ages)
   sims = data.frame(MASS::mvrnorm(n = nReps, params, vcov.params))
-  EmptyFrame = as.matrix(data.frame(matrix(nrow = nReps, ncol = length(Ages))))
-  colnames(EmptyFrame) <- Ages
-  EstFreq.sim_1 = EmptyFrame
-  EstFreq.sim_2 = EmptyFrame
   EmptyFrame = as.matrix(data.frame(matrix(nrow = nSexes, ncol = nReps)))
   colnames(EmptyFrame) <- 1:nReps
-  SelA50.sim = EmptyFrame
-  SelDelta.sim = EmptyFrame
-  SelA95.sim = EmptyFrame
-  FMort.sim = EmptyFrame
-  EstZMort.sim = EmptyFrame
-  EstTheta.sim = EmptyFrame
-  EmptyFrame = as.matrix(data.frame(matrix(nrow = nSexes, ncol = length(Ages))))
-  colnames(EmptyFrame) <- Ages
-  SelAtAge.sim = EmptyFrame
-  FAtAge.sim = EmptyFrame
-  ZAtAge.sim = EmptyFrame
-  N.sim = EmptyFrame
-  CatchAtAge.sim = EmptyFrame
-  ExpPropAtAge.sim = EmptyFrame
-  EstZMort.sim = rep(0, nReps)
+  SelA50.sim = EmptyFrame; RetA50.sim = EmptyFrame
+  SelDelta.sim = EmptyFrame; RetDelta.sim = EmptyFrame
+  SelA95.sim = EmptyFrame; RetA95.sim = EmptyFrame
+  NatMort.sim = rep(NA,nReps); FMort.sim = rep(NA,nReps)
+  EstZMort.sim = rep(NA,nReps); EstTheta.sim = rep(NA,nReps)
+
   FMort.sim = exp(sims[, 1])
-  if (NatMortType == 1) {
+  if (NatMortType == 1) { # multinomial
+    NatMort.sim = rep(NatMort,nReps)
     EstZMort.sim = FMort.sim + NatMort
     if (nSexes == 1) {
       SelA50.sim[1, ] = exp(sims[, 2])
-      if (!is.na(SelDeltaVal)) {  # fixed slope
-        SelDelta.sim[1, ] = SelDeltaVal
-      } else {   # estimated slope
-        SelDelta.sim[1, ] = exp(sims[, 3])
-      }
+      SelDelta.sim[1, ] = exp(sims[, 3])
       SelA95.sim[1, ] = SelA50.sim[1, ] + SelDelta.sim[1, ]
+      if (is.na(EstRetenAtAge[1]) && length(params) >= 5) {
+        RetA50.sim[1, ] = exp(sims[, 4])
+        RetDelta.sim[1, ] = exp(sims[, 5])
+        RetA95.sim[1, ] = RetA50.sim[1, ] + RetDelta.sim[1, ]
+      } else {
+        RetA50.sim[1, ] = NA; RetDelta.sim[1, ] = NA; RetA95.sim[1, ] = NA
+      }
       if (DistnType == 1) {
         ParamSims = data.frame(FMort.sim = FMort.sim, EstZMort.sim = EstZMort.sim,
-                               SelA50.sim = SelA50.sim[1, ], SelA95.sim = SelA95.sim[1, ])
+                               SelA50.sim = SelA50.sim[1, ], SelA95.sim = SelA95.sim[1, ],
+                               RetA50.sim = RetA50.sim[1, ], RetA95.sim = RetA95.sim[1, ])
       }
       if (DistnType == 2) {
-        EstTheta.sim = 1/(1 + exp(-sims[, 4]))
+        nparams = length(params)
+        EstTheta.sim = 1/(1 + exp(-sims[, nparams]))
         ParamSims = data.frame(FMort.sim = FMort.sim, EstZMort.sim = EstZMort.sim, SelA50.sim = SelA50.sim[1, ],
-                               SelA95.sim = SelA95.sim[1, ], EstTheta.sim = EstTheta.sim)
+                               SelA95.sim = SelA95.sim[1, ], RetA50.sim = RetA50.sim[1, ], RetA95.sim = RetA95.sim[1, ],
+                               EstTheta.sim = EstTheta.sim)
       }
-    }
-    if (nSexes == 2) {
+    } # nSexes
 
-      SelA50.sim[1, ] = exp(sims[, 2])
-      SelA50.sim[2, ] = exp(sims[, 3])
-      if (!is.na(SelDeltaVal)) {  # fixed slope
-        SelDelta.sim[1, ] = SelDeltaVal
-        SelDelta.sim[2, ] = SelDeltaVal
-      } else {  # estimated slope
-        SelDelta.sim[1, ] = exp(sims[, 4])
-        SelDelta.sim[2, ] = exp(sims[, 5])
-      }
+    if (nSexes == 2) {
+      SelA50.sim[1, ] = exp(sims[, 2]); SelA50.sim[2, ] = exp(sims[, 3])
+      SelDelta.sim[1, ] = exp(sims[, 4]); SelDelta.sim[2, ] = exp(sims[, 5])
       SelA95.sim[1, ] = SelA50.sim[1, ] + SelDelta.sim[1, ]
       SelA95.sim[2, ] = SelA50.sim[2, ] + SelDelta.sim[2, ]
+      if (is.na(EstRetenAtAge[1])) {
+        RetA50.sim[1, ] = exp(sims[, 6]); RetA50.sim[2, ] = exp(sims[, 7])
+        RetDelta.sim[1, ] = exp(sims[, 8]); RetDelta.sim[2, ] = exp(sims[, 9])
+        RetA95.sim[1, ] = RetA50.sim[1, ] + RetDelta.sim[1, ]
+        RetA95.sim[2, ] = RetA50.sim[2, ] + RetDelta.sim[2, ]
+      } else {
+        RetA50.sim[1, ] = NA; RetDelta.sim[1, ] = NA; RetA95.sim[1, ] = NA
+        RetA50.sim[2, ] = NA; RetDelta.sim[2, ] = NA; RetA95.sim[2, ] = NA
+      }
       if (DistnType == 1) {
         ParamSims = data.frame(FMort.sim = FMort.sim,
-                               EstZMort.sim = EstZMort.sim, SelA50_1.sim = SelA50.sim[1, ], SelA50_2.sim = SelA50.sim[2, ],
-                               SelA95_1.sim = SelA95.sim[1, ], SelA95_2.sim = SelA95.sim[2, ])
+                               EstZMort.sim = EstZMort.sim,
+                               SelA50_1.sim = SelA50.sim[1, ], SelA50_2.sim = SelA50.sim[2, ],
+                               SelA95_1.sim = SelA95.sim[1, ], SelA95_2.sim = SelA95.sim[2, ],
+                               RetA50_1.sim = RetA50.sim[1, ], RetA50_2.sim = RetA50.sim[2, ],
+                               RetA95_1.sim = RetA95.sim[1, ], RetA95_2.sim = RetA95.sim[2, ])
       }
       if (DistnType == 2) {
-        EstTheta.sim = 1/(1 + exp(-sims[, 6]))
-        ParamSims = data.frame(FMort.sim = FMort.sim, EstZMort.sim = EstZMort.sim, SelA50_1.sim = SelA50.sim[1, ],
-                               SelA50_2.sim = SelA50.sim[2, ], SelA95_1.sim = SelA95.sim[1, ], SelA95_2.sim = SelA95.sim[2, ],
+        nparams = length(params)
+        EstTheta.sim = 1/(1 + exp(-sims[, nparams]))
+        ParamSims = data.frame(FMort.sim = FMort.sim,
+                               EstZMort.sim = EstZMort.sim,
+                               SelA50_1.sim = SelA50.sim[1, ], SelA50_2.sim = SelA50.sim[2, ],
+                               SelA95_1.sim = SelA95.sim[1, ], SelA95_2.sim = SelA95.sim[2, ],
+                               RetA50_1.sim = RetA50.sim[1, ], RetA50_2.sim = RetA50.sim[2, ],
+                               RetA95_1.sim = RetA95.sim[1, ], RetA95_2.sim = RetA95.sim[2, ],
                                EstTheta.sim = EstTheta.sim)
       }
     }
   }
-  if (NatMortType == 2) {
+
+  if (NatMortType == 2) { # Dirichlet multinomial
     NatMort.sim = exp(sims[, 2])
     EstZMort.sim = FMort.sim + NatMort.sim
     if (nSexes == 1) {
       SelA50.sim[1, ] = exp(sims[, 3])
-      if (!is.na(SelDeltaVal)) {  # fixed slope
-        SelDelta.sim[1, ] = SelDeltaVal
-      } else {
-        SelDelta.sim[1, ] = exp(sims[, 4])
-      }
+      SelDelta.sim[1, ] = exp(sims[, 4])
       SelA95.sim[1, ] = SelA50.sim[1, ] + SelDelta.sim[1, ]
+      if (is.na(EstRetenAtAge[1])) {
+        RetA50.sim[1, ] = exp(sims[, 5])
+        RetDelta.sim[1, ] = exp(sims[, 6])
+        RetA95.sim[1, ] = RetA50.sim[1, ] + RetDelta.sim[1, ]
+      } else {
+        RetA50.sim[1, ] = NA; RetDelta.sim[1, ] = NA; RetA95.sim[1, ] = NA
+      }
       if (DistnType == 1) {
-        ParamSims = data.frame(FMort.sim = FMort.sim,
-                               NatMort.sim = NatMort.sim, EstZMort.sim = EstZMort.sim,
-                               SelA50.sim = SelA50.sim[1, ], SelA95.sim = SelA95.sim[1, ])
+        ParamSims = data.frame(FMort.sim = FMort.sim, NatMort.sim = NatMort.sim, EstZMort.sim = EstZMort.sim,
+                               SelA50.sim = SelA50.sim[1, ], SelA95.sim = SelA95.sim[1, ],
+                               RetA50.sim = RetA50.sim[1, ], RetA95.sim = RetA95.sim[1, ])
       }
       if (DistnType == 2) {
-        EstTheta.sim = 1/(1 + exp(-sims[, 5]))
+        nparams = length(params)
+        EstTheta.sim = 1/(1 + exp(-sims[, nparams]))
+        ParamSims = data.frame(FMort.sim = FMort.sim, NatMort.sim = NatMort.sim, EstZMort.sim = EstZMort.sim, SelA50.sim = SelA50.sim[1, ],
+                               SelA95.sim = SelA95.sim[1, ], RetA50.sim = RetA50.sim[1, ], RetA95.sim = RetA95.sim[1, ],
+                               EstTheta.sim = EstTheta.sim)
+      }
+    } # nSexes
+    if (nSexes == 2) {
+      SelA50.sim[1, ] = exp(sims[, 3]); SelA50.sim[2, ] = exp(sims[, 4])
+      SelDelta.sim[1, ] = exp(sims[, 5]); SelDelta.sim[2, ] = exp(sims[, 6])
+      SelA95.sim[1, ] = SelA50.sim[1, ] + SelDelta.sim[1, ]
+      SelA95.sim[2, ] = SelA50.sim[2, ] + SelDelta.sim[2, ]
+      if (is.na(EstRetenAtAge[1])) {
+        RetA50.sim[1, ] = exp(sims[, 7]); RetA50.sim[2, ] = exp(sims[, 8])
+        RetDelta.sim[1, ] = exp(sims[, 9]); RetDelta.sim[2, ] = exp(sims[, 10])
+        RetA95.sim[1, ] = RetA50.sim[1, ] + RetDelta.sim[1, ]
+        RetA95.sim[2, ] = RetA50.sim[2, ] + RetDelta.sim[2, ]
+      } else {
+        RetA50.sim[1, ] = NA; RetDelta.sim[1, ] = NA; RetA95.sim[1, ] = NA
+        RetA50.sim[2, ] = NA; RetDelta.sim[2, ] = NA; RetA95.sim[2, ] = NA
+      }
+      if (DistnType == 1) {
         ParamSims = data.frame(FMort.sim = FMort.sim, NatMort.sim = NatMort.sim, EstZMort.sim = EstZMort.sim,
-                               SelA50.sim = SelA50.sim[1, ], SelA95.sim = SelA95.sim[1, ], EstTheta.sim = EstTheta.sim)
+                               SelA50_1.sim = SelA50.sim[1, ], SelA50_2.sim = SelA50.sim[2, ],
+                               SelA95_1.sim = SelA95.sim[1, ], SelA95_2.sim = SelA95.sim[2, ],
+                               RetA50_1.sim = RetA50.sim[1, ], RetA50_2.sim = RetA50.sim[2, ],
+                               RetA95_1.sim = RetA95.sim[1, ], RetA95_2.sim = RetA95.sim[2, ])
+      }
+      if (DistnType == 2) {
+        nparams = length(params)
+        EstTheta.sim = 1/(1 + exp(-sims[, nparams]))
+        ParamSims = data.frame(FMort.sim = FMort.sim, NatMort.sim = NatMort.sim, EstZMort.sim = EstZMort.sim,
+                               SelA50_1.sim = SelA50.sim[1, ], SelA50_2.sim = SelA50.sim[2, ],
+                               SelA95_1.sim = SelA95.sim[1, ], SelA95_2.sim = SelA95.sim[2, ],
+                               RetA50_1.sim = RetA50.sim[1, ], RetA50_2.sim = RetA50.sim[2, ],
+                               RetA95_1.sim = RetA95.sim[1, ], RetA95_2.sim = RetA95.sim[2, ],
+                               EstTheta.sim = EstTheta.sim)
+      }
+    }
+  }
+
+  if (is.vector(ObsRetAgeFreq)) {
+    EmptyFrame <- matrix(NA, nrow = nSexes, ncol = nAges)
+    temp <- EmptyFrame
+    temp[1, ] = ObsRetAgeFreq
+    ObsRetAgeFreq = temp
+  }
+
+  if (is.vector(ObsDiscAgeFreq)) {
+    if (!is.na(ObsDiscAgeFreq[1])) {
+    EmptyFrame <- matrix(NA, nrow = nSexes, ncol = nAges)
+    temp <- EmptyFrame
+    temp[1, ] = ObsDiscAgeFreq
+    ObsDiscAgeFreq = temp
+  }}
+
+  # Store selectivity, mortality, survival and exp catch results
+  EmptyArray <- array(0, dim=(c(nReps, nSexes, nAges)), dimnames = list(1:nReps, 1:nSexes, 1:nAges))
+  GearSelAtAge.sim <- EmptyArray; RetenAtAge.sim <- EmptyArray; LandSelAtAge.sim <- EmptyArray; DiscSelAtAge.sim <- EmptyArray
+  FAtAge.sim <- EmptyArray; LandFAtAge.sim <- EmptyArray; DiscFAtAge.sim <- EmptyArray
+  ZAtAge.sim <- EmptyArray; N.sim <- EmptyArray
+  RetCatchAtAge.sim <- EmptyArray; DiscCatchAtAge.sim <- EmptyArray
+  RetPropCatchAtAge.sim <- EmptyArray; DiscPropCatchAtAge.sim <- EmptyArray
+  EstRetFreq.sim <- EmptyArray; EstDiscFreq.sim <- EmptyArray
+
+  EmptyFrame <- matrix(NA, nrow = nSexes, ncol = nAges)
+  EstRetFreq <- EmptyFrame; EstRetFreq_Zlow <- EmptyFrame; EstRetFreq_Zup <- EmptyFrame
+  EstDiscFreq <- EmptyFrame; EstDiscFreq_Zlow <- EmptyFrame; EstDiscFreq_Zup <- EmptyFrame
+
+  for (s in 1:nSexes) {
+    for (j in 1:nReps) {
+      k=1
+      N.sim[j,s,1] = 1;
+
+      GearSelAtAge.sim[j,s,] = 1 / (1 + exp(-log(19) * (Ages - SelA50.sim[s,j]) / (SelA95.sim[s,j] - SelA50.sim[s,j]))) # Gear selectivity
+
+      if (!is.na(EstRetenAtAge[1])) {
+        RetenAtAge.sim[j,s,] = EstRetenAtAge # Retention probability
+      } else {
+        if (!is.na(RetA50[1])) {
+          RetenAtAge.sim[j,s,] = 1 / (1 + exp(-log(19) * (Ages - RetA50.sim[s,j]) / (RetA95.sim[s,j] - RetA50.sim[s,j]))) # Retention probability
+        } else {
+          RetenAtAge.sim[j,s,] = 1
+        }
+
+      }
+      LandSelAtAge.sim[j,s,] = GearSelAtAge.sim[j,s,] * RetenAtAge.sim[j,s,] # Landings selectivity
+      DiscSelAtAge.sim[j,s,] = GearSelAtAge.sim[j,s,] * (1 - RetenAtAge.sim[j,s,]) # Discard selectivity
+
+      LandFAtAge.sim[j,s,] = FMort.sim[j] * LandSelAtAge.sim[j,s,] # Fishing mortality associated with landings
+      DiscFAtAge.sim[j,s,] = FMort.sim[j] * DiscMort * DiscSelAtAge.sim[j,s,] # Fishing mortality associated with discards
+
+      FAtAge.sim[j,s,] = FMort.sim[j] * (LandSelAtAge.sim[j,s,] + (DiscMort * DiscSelAtAge.sim[j,s,])) # fishing mortality at age (landings plus discards)
+      ZAtAge.sim[j,s,] = NatMort.sim[j] + FAtAge.sim[j,s,] # total mortality at age
+
+      RetCatchAtAge.sim[j,s,k] = N.sim[j,s,k] * (LandFAtAge.sim[j,s,k] / ZAtAge.sim[j,s,k]) * (1 - exp(-ZAtAge.sim[j,s,k])) # retained catch at age
+      DiscCatchAtAge.sim[j,s,k] = N.sim[j,s,k] * ((FMort.sim[j] * DiscSelAtAge.sim[j,s,k]) / ZAtAge.sim[j,s,k]) * (1 - exp(-ZAtAge.sim[j,s,k])) # discarded catch at age (that survive or die)
+
+      for (i in seq(2,nAges,1)) {
+        k=k+1
+
+        if (i < MaxAge) {
+          N.sim[j,s,k] = N.sim[j,s,k-1] * exp(-ZAtAge.sim[j,s,k-1])
+        } else {
+          N.sim[j,s,k] = N.sim[j,s,k-1] * exp(-ZAtAge.sim[j,s,k-1]) / (1 - exp(-ZAtAge.sim[j,s,k]))
+        }
+
+        RetCatchAtAge.sim[j,s,k] = N.sim[j,s,k] * (LandFAtAge.sim[j,s,k] / ZAtAge.sim[j,s,k]) * (1 - exp(-ZAtAge.sim[j,s,k])) # retained catch at age
+        DiscCatchAtAge.sim[j,s,k] = N.sim[j,s,k] * ((FMort.sim[j] * DiscSelAtAge.sim[j,s,k]) / ZAtAge.sim[j,s,k]) * (1 - exp(-ZAtAge.sim[j,s,k])) # discarded catch at age (that survive or die)
+
+      }
+
+
+      RetPropCatchAtAge.sim[j,s,] = RetCatchAtAge.sim[j,s,] / sum(RetCatchAtAge.sim[j,s,])
+      EstRetFreq.sim[j,s, ] = sum(ObsRetAgeFreq[s, ]) * RetPropCatchAtAge.sim[j,s,]
+
+      if (sum(DiscCatchAtAge.sim[j,s,]) > 0) {
+        DiscPropCatchAtAge.sim[j,s,] = DiscCatchAtAge.sim[j,s,] / sum(DiscCatchAtAge.sim[j,s,])
+        EstDiscFreq.sim[j,s, ] = sum(ObsDiscAgeFreq[s, ]) * DiscPropCatchAtAge.sim[j,s,]
+      } else {
+        DiscPropCatchAtAge.sim[j,s,] = 0
+        EstDiscFreq.sim[j,s,] = 0
+      }
+    } # j
+
+    # Median and 95% confidence limits for expected retained frequencies
+    EstRetFreq[s,] = apply(matrix(EstRetFreq.sim[,s,], nrow = nReps), 2, median)
+    EstRetFreq_Zlow[s,] = apply(matrix(EstRetFreq.sim[,s,], nrow = nReps), 2, quantile, probs = 0.025)
+    EstRetFreq_Zup[s,] = apply(matrix(EstRetFreq.sim[,s,], nrow = nReps), 2, quantile, probs = 0.975)
+
+    # Median and 95% confidence limits for expected discarded frequencies
+    EstDiscFreq[s,] = apply(matrix(EstDiscFreq.sim[,s,], nrow = nReps), 2, median)
+    EstDiscFreq_Zlow[s,] = apply(matrix(EstDiscFreq.sim[,s,], nrow = nReps), 2, quantile, probs = 0.025)
+    EstDiscFreq_Zup[s,] = apply(matrix(EstDiscFreq.sim[,s,], nrow = nReps), 2, quantile, probs = 0.975)
+
+  } # s
+
+
+  result = list(sims = sims,
+                ParamSims = ParamSims,
+                SelA50.sim = SelA50.sim,
+                RetA50.sim = RetA50.sim,
+                SelDelta.sim = SelDelta.sim,
+                RetDelta.sim = RetDelta.sim,
+                SelA95.sim = SelA95.sim,
+                RetA95.sim = RetA95.sim,
+                FMort.sim = FMort.sim,
+                EstTheta.sim = EstTheta.sim,
+                GearSelAtAge.sim = GearSelAtAge.sim,
+                RetenAtAge.sim = RetenAtAge.sim,
+                LandSelAtAge.sim = LandSelAtAge.sim,
+                DiscSelAtAge.sim = DiscSelAtAge.sim,
+                FAtAge.sim = FAtAge.sim,
+                LandFAtAge.sim = LandFAtAge.sim,
+                DiscFAtAge.sim = DiscFAtAge.sim,
+                ZAtAge.sim = ZAtAge.sim,
+                N.sim = N.sim,
+                RetCatchAtAge.sim = RetCatchAtAge.sim,
+                DiscCatchAtAge.sim = DiscCatchAtAge.sim,
+                RetPropCatchAtAge.sim = RetPropCatchAtAge.sim,
+                DiscPropCatchAtAge.sim = DiscPropCatchAtAge.sim,
+                EstRetFreq.sim = EstRetFreq.sim,
+                EstDiscFreq.sim = EstDiscFreq.sim,
+                EstRetFreq = EstRetFreq,
+                EstRetFreq_Zlow = EstRetFreq_Zlow,
+                EstRetFreq_Zup = EstRetFreq_Zup,
+                EstDiscFreq = EstDiscFreq,
+                EstDiscFreq_Zlow = EstDiscFreq_Zlow,
+                EstDiscFreq_Zup = EstDiscFreq_Zup)
+
+  return(result)
+}
+
+
+
+#' Get selectivity and retention parameters for age-based catch curve with logistic selectivity
+#'
+#' This function extracts the selectivity and retention parameters from the input params vector, for use
+#' in calculating the likelihood for the age-based catch curve with logistic selectivity
+#'
+#' @keywords internal
+#'
+#' @param params model parameters
+#' @param nSexes 1 or 2
+#' @param EstRetenAtAge retention at age vector
+#' @param NatMortType 1 = fixed, 2 = estimated with prior
+#'
+#' @return SelA50, SelA50, RetA50, RetA95
+GetSelParams_LogisticCatchCurve<- function (params, nSexes, EstRetenAtAge, NatMortType) {
+
+  if (NatMortType == 1) { # fixed M
+    if (nSexes == 1) {
+      SelA50 = exp(params[2])
+      SelDelta = exp(params[3])
+      if (!is.na(EstRetenAtAge[1])) {
+        RetA50 = NA
+        RetDelta = NA
+      } else {
+        RetA50 = exp(params[4])
+        RetDelta = exp(params[5])
       }
     }
     if (nSexes == 2) {
+      SelA50 = exp(params[2:3])
+      SelDelta = exp(params[4:5])
+      if (!is.na(EstRetenAtAge[1])) {
+        RetA50 = NA
+        RetDelta = NA
+      } else {
+        RetA50 = exp(params[6:7])
+        RetDelta = exp(params[8:9])
+      }
+    }
+  }
 
-      SelA50.sim[1, ] = exp(sims[, 3])
-      SelA50.sim[2, ] = exp(sims[, 4])
-      if (!is.na(SelDeltaVal)) {  # fixed slope
-        SelDelta.sim[1, ] = SelDeltaVal
-        SelDelta.sim[2, ] = SelDeltaVal
-      } else {  # estimated slope
-        SelDelta.sim[1, ] = exp(sims[, 5])
-        SelDelta.sim[2, ] = exp(sims[, 6])
+  if (NatMortType == 2) { # estimated M
+    if (nSexes == 1) {
+      SelA50 = exp(params[3])
+      SelDelta = exp(params[4])
+      if (!is.na(EstRetenAtAge[1])) {
+        RetA50 = NA
+        RetDelta = NA
+      } else {
+        RetA50 = exp(params[5])
+        RetDelta = exp(params[6])
       }
-      SelA95.sim[1, ] = SelA50.sim[1, ] + SelDelta.sim[1, ]
-      SelA95.sim[2, ] = SelA50.sim[2, ] + SelDelta.sim[2, ]
+    }
+    if (nSexes == 2) {
+      SelA50 = exp(params[3:4])
+      SelDelta = exp(params[5:6])
+      if (!is.na(EstRetenAtAge[1])) {
+        RetA50 = NA
+        RetDelta = NA
+      } else {
+        RetA50 = exp(params[7:8])
+        RetDelta = exp(params[9:10])
+      }
+    }
+  }
 
-      if (DistnType == 1) {
-        ParamSims = data.frame(FMort.sim = FMort.sim, NatMort.sim = NatMort.sim, EstZMort.sim = EstZMort.sim,
-                               SelA50_1.sim = SelA50.sim[1, ], SelA50_2.sim = SelA50.sim[2, ], SelA95_1.sim = SelA95.sim[1, ],
-                               SelA95_2.sim = SelA95.sim[2, ])
-      }
-      if (DistnType == 2) {
-        EstTheta.sim = 1/(1 + exp(-sims[, 7]))
-        ParamSims = data.frame(FMort.sim = FMort.sim, NatMort.sim = NatMort.sim, EstZMort.sim = EstZMort.sim,
-                               SelA50_1.sim = SelA50.sim[1, ], SelA50_2.sim = SelA50.sim[2, ], SelA95_1.sim = SelA95.sim[1, ],
-                               SelA95_2.sim = SelA95.sim[2, ], EstTheta.sim = EstTheta.sim)
-      }
-    }
-  }
-  if (is.vector(ObsAgeFreq)) {
-    temp <- EmptyFrame
-    temp[1, ] = ObsAgeFreq
-    ObsAgeFreq = temp
-  }
-  for (s in 1:nSexes) {
-    for (j in 1:nReps) {
-      SelAtAge.sim[s, ] = 1/(1 + exp(-log(19) * (Ages - SelA50.sim[s, j])/(SelA95.sim[s, j] - SelA50.sim[s, j])))
-      FAtAge.sim[s, ] = SelAtAge.sim[s, ] * FMort.sim[j]
-      if (NatMortType == 1) {
-        ZAtAge.sim[s, ] = NatMort + FAtAge.sim[s, ]
-      }
-      if (NatMortType == 2) {
-        ZAtAge.sim[s, ] = NatMort.sim[j] + FAtAge.sim[s,
-        ]
-      }
-      k = 1
-      N.sim[s, k] = 1
-      for (i in seq(min(Ages) + 1, max(Ages), 1)) {
-        k = k + 1
-        if (i < MaxAge) {
-          N.sim[s, k] = N.sim[s, k - 1] * exp(-ZAtAge.sim[s, k - 1])
-        }
-        else {
-          N.sim[s, k] = N.sim[s, k - 1] * exp(-ZAtAge.sim[s, k - 1])/(1 - exp(-ZAtAge.sim[s, k]))
-        }
-      }
-      CatchAtAge.sim[s, ] = N.sim[s, ] * (FAtAge.sim[s,
-      ]/ZAtAge.sim[s, ]) * (1 - exp(-ZAtAge.sim[s,
-      ]))
-      ExpPropAtAge.sim[s, ] = CatchAtAge.sim[s, ]/sum(CatchAtAge.sim[s,
-      ])
-      if (s == 1) {
-        EstFreq.sim_1[j, ] = sum(ObsAgeFreq[1, ]) * ExpPropAtAge.sim[1, ]
-      }
-      else {
-        EstFreq.sim_2[j, ] = sum(ObsAgeFreq[2, ]) * ExpPropAtAge.sim[2, ]
-      }
-    }
-    if (s == 1) {
-      EstFreq = apply(EstFreq.sim_1, 2, median)
-      EstFreq_Zlow = apply(EstFreq.sim_1, 2, quantile, probs = 0.025)
-      EstFreq_Zup = apply(EstFreq.sim_1, 2, quantile, probs = 0.975)
-    }
-    if (s == 2) {
-      EstFreq_2 = apply(EstFreq.sim_2, 2, median)
-      EstFreq_Zlow_2 = apply(EstFreq.sim_2, 2, quantile, probs = 0.025)
-      EstFreq_Zup_2 = apply(EstFreq.sim_2, 2, quantile, probs = 0.975)
-    }
-  }
-  if (nSexes == 1) {
-    EstFreq_2 = NA
-    EstFreq_Zlow_2 = NA
-    EstFreq_Zup_2 = NA
-  }
-  result = list(sims = sims, ParamSims = ParamSims, EstFreq.sim_1 = EstFreq.sim_1,
-                EstFreq.sim_2 = EstFreq.sim_2, EstFreq = EstFreq, EstFreq_Zlow = EstFreq_Zlow,
-                EstFreq_Zup = EstFreq_Zup, EstFreq_2 = EstFreq_2, EstFreq_Zlow_2 = EstFreq_Zlow_2,
-                EstFreq_Zup_2 = EstFreq_Zup_2)
-  return(result)
+  SelA95 = SelA50 + SelDelta
+  RetA95 = RetA50 + RetDelta
+
+  Results = list(SelA50 = SelA50,
+                 SelA95 = SelA95,
+                 RetA50 = RetA50,
+                 RetA95 = RetA95)
+
+  return(Results)
+
 }
 
 #' Return negative log-likelihood for a catch curve with age-based, logistic selectivity
@@ -13564,137 +14609,71 @@ GetResampResults_LogisticCatchCurve <- function (params, vcov.params, SelDeltaVa
 #' log(c(FMort, SelA50, SelDelta, theta) for Dirichlet multinomial NLL
 #'
 #' @return negative log-likelihood (NLL)
-Calculate_NLL_LogisticCatchCurve<- function (params)
+Calculate_NLL_LogisticCatchCurve<- function(params)
 {
+
   MinAge = min(Ages)
   MaxAge = max(Ages)
-  if (nSexes == 1) {
-    TotObsAgeFreq = ObsAgeFreq
-  }
-  if (nSexes == 2) {
-    ObsAgeFreq_Fem = as.vector(unlist(ObsAgeFreq[1, ]))
-    ObsAgeFreq_Mal = as.vector(unlist(ObsAgeFreq[2, ]))
-    TotObsAgeFreq = ObsAgeFreq[1, ] + ObsAgeFreq[2, ]
-  }
-  FMort = exp(params[1])
 
-  if (NatMortType == 1) {
-    NatMortVal = NatMort
-    if (nSexes == 1) {
-      SelA50 = exp(params[2])
-      if (!is.na(SelDeltaVal)) {
-        SelDelta = SelDeltaVal # fixed slope
-      } else {
-        SelDelta = exp(params[3])
-      }
-      SelA95 = SelA50 + SelDelta
-    }
-    if (nSexes == 2) {
-      SelA50 = exp(params[2:3])
-      if (!is.na(SelDeltaVal)) {
-        SelDelta = SelDeltaVal # fixed slope
-      } else {
-        SelDelta = exp(params[4:5])
-      }
-      SelA95 = SelA50 + SelDelta
-    }
-  }
-  if (NatMortType == 2) {
-    NatMortVal = exp(params[2])
-    if (nSexes == 1) {
-      SelA50 = exp(params[3])
-      if (!is.na(SelDeltaVal)) {
-        SelDelta = SelDeltaVal # fixed slope (common to both sexes)
-      } else {
-        SelDelta = exp(params[4])
-      }
-      SelA95 = SelA50 + SelDelta
-    }
-    if (nSexes == 2) {
-      SelA50 = exp(params[3:4])
-      if (!is.na(SelDeltaVal)) {
-        SelDelta = SelDeltaVal # fixed slope (common to both sexes)
-      } else {
-        SelDelta = exp(params[5:6])
-      }
-      SelA95 = SelA50 + SelDelta
-    }
-  }
-  EmptyFrame <- data.frame(matrix(nrow = nSexes, ncol = length(Ages)))
-  colnames(EmptyFrame) <- Ages
-  SelAtAge <- EmptyFrame
-  FAtAge <- EmptyFrame
-  ZAtAge <- EmptyFrame
-  N <- EmptyFrame
-  CatchAtAge <- EmptyFrame
-  ExpPropAtAge <- EmptyFrame
-  CatchSample <- EmptyFrame
-  ExpPropAtAge <- EmptyFrame
-  TotCatchAtAge <- rep(0, length(Ages))
-  for (s in 1:nSexes) {
-    k = 1
-    if (nSexes == 1) {
-      N[s, 1] = 1
-    }
-    else {
-      N[s, 1] = 0.5
-    }
-    SelAtAge[s, ] = 1/(1 + exp(-log(19) * (Ages - SelA50[s])/(SelA95[s] - SelA50[s])))
-    FAtAge[s, ] = SelAtAge[s, ] * FMort
-    ZAtAge[s, ] = NatMortVal + FAtAge[s, ]
-    CatchAtAge[s, k] = N[s, k] * (FAtAge[s, k]/ZAtAge[s, k]) * (1 - exp(-ZAtAge[s, k]))
-    i = MinAge + 1
-    for (i in seq(MinAge + 1, MaxAge, 1)) {
-      k = k + 1
-      if (i < MaxAge) {
-        N[s, k] = N[s, k - 1] * exp(-ZAtAge[s, k - 1])
-      }
-      else {
-        N[s, k] = N[s, k - 1] * exp(-ZAtAge[s, k - 1]/(1 - exp(-ZAtAge[s, k])))
-      }
-      CatchAtAge[s, k] = N[s, k] * (FAtAge[s, k]/ZAtAge[s, k]) * (1 - exp(-ZAtAge[s, k]))
-      TotCatchAtAge[k] = TotCatchAtAge[k] + CatchAtAge[s, k]
-    }
-  }
-  if (nSexes == 1) {
-    ExpPropAtAge = CatchAtAge[1, ]/sum(CatchAtAge[1, ])
-    ExpPropAtAge_Fem = NA
-    ExpPropAtAge_Mal = NA
-  }
-  if (nSexes == 2) {
-    ExpPropAtAge_Fem = CatchAtAge[1, ]/sum(CatchAtAge[1,
-    ])
-    ExpPropAtAge_Mal = CatchAtAge[2, ]/sum(CatchAtAge[2,
-    ])
-    ExpPropAtAge[1, ] = ExpPropAtAge_Fem
-    ExpPropAtAge[2, ] = ExpPropAtAge_Mal
-  }
-  F_Pen = 0
-  if (FMort > 2) {
-    F_Pen = 1000 * (FMort - 2)^2
-  }
+  # get F
+  FMort = (2.0 * exp(params[1])) / (1 + exp(params[1]))
+
+  # get M
+  if (NatMortType == 1) NatMortVal = NatMort # fixed M
+  if (NatMortType == 2) NatMortVal = exp(params[2]) # estimated M
+
+  # get selectivity parameters
+  SelParams = GetSelParams_LogisticCatchCurve(params, nSexes, EstRetenAtAge, NatMortType)
+  SelA50 = SelParams$SelA50; SelA95 = SelParams$SelA95
+  RetA50 = SelParams$RetA50; RetA95 = SelParams$RetA95
+
+  # population dynamics
+  res = CalcSurvAndCatch_LogisticCatchCurve(MinAge, MaxAge, SelA50, SelA95, RetA50, RetA95, EstRetenAtAge, NatMortVal, FMort, DiscMort)
+  Ages=res$Ages; GearSelAtAge=res$GearSelAtAge; RetenAtAge=res$RetenAtAge; LandSelAtAge=res$LandSelAtAge; DiscSelAtAge=res$DiscSelAtAge
+  LandFAtAge=res$LandFAtAge; DiscFAtAge=res$DiscFAtAge; FAtAge=res$FAtAge; ZAtAge=res$ZAtAge; N=res$N
+  RetCatchAtAge=res$RetCatchAtAge; DiscCatchAtAge=res$DiscCatchAtAge; RetPropCatchAtAge=res$RetPropCatchAtAge; DiscPropCatchAtAge=res$DiscPropCatchAtAge
+
+  # multinomial likelihood
+  NLL = 0; NLLRet = 0; NLLDisc = 0
   if (DistnType == 1) {
     if (nSexes == 1) {
-      NLL = -sum(TotObsAgeFreq * log(ExpPropAtAge + 1e-04)) +
-        F_Pen
+      NLLRet = -sum(ObsRetAgeFreq * log(RetPropCatchAtAge + 1e-04))
+      if (!all(is.na(ObsDiscAgeFreq))) {
+        NLLDisc = -sum(ObsDiscAgeFreq * log(DiscPropCatchAtAge + 1e-04))
+      }
+    } else {
+      NLLRet_Fem = -sum(ObsRetAgeFreq[1,] * log(RetPropCatchAtAge[1,] + 1e-04))
+      NLLRet_Mal = -sum(ObsRetAgeFreq[2,] * log(RetPropCatchAtAge[2,] + 1e-04))
+      NLLRet = NLLRet_Fem + NLLRet_Mal
+      if (!all(is.na(ObsDiscAgeFreq))) {
+        NLLDisc_Fem = -sum(ObsDiscAgeFreq[1,] * log(DiscPropCatchAtAge[1,] + 1e-04))
+        NLLDisc_Mal = -sum(ObsDiscAgeFreq[2,] * log(DiscPropCatchAtAge[2,] + 1e-04))
+        NLLDisc = NLLDisc_Fem + NLLDisc_Mal
+      }
     }
-    else {
-      NLL_Fem = -sum(ObsAgeFreq_Fem * log(ExpPropAtAge_Fem + 1e-04))
-      NLL_Mal = -sum(ObsAgeFreq_Mal * log(ExpPropAtAge_Mal + 1e-04))
-      NLL = NLL_Fem + NLL_Mal + F_Pen
-    }
-    cat("NLL", NLL, "F_Pen", F_Pen, "params", exp(params),
-        "\n")
+    NLL = NLLRet + NLLDisc
+    cat("NLL", NLL, "NLLRet",NLLRet,"NLLDisc",NLLDisc,"FMort", FMort, "SelA50", SelA50, "SelA95", SelA95,
+        "RetA50", RetA50, "RetA95", RetA95, "\n")
   }
+
+  # Dirichlet multinomial likelihood
   if (DistnType == 2) {
-    res = CalcDirMultNLL_LogisticCatchCurve(params, nSexes,
-                                            NatMortType, Ages, ObsAgeFreq, ExpPropAtAge, F_Pen)
-    NLL = res$NLL
-    DM_theta = res$DM_theta
-    ObsAgeFreq = res$ObsAgeFreq
-    cat("NLL", NLL, "F_Pen", F_Pen, "params", c(FMort, SelA50,
-                                                SelA95, DM_theta), "\n")
+    res = CalcDirMultNLL_LogisticCatchCurve(params, nSexes, NatMortType, Ages,
+                                            ObsRetAgeFreq, RetPropCatchAtAge)
+    NLLRet = res$NLL
+
+    if (!all(is.na(ObsDiscAgeFreq))) {
+      res = CalcDirMultNLL_LogisticCatchCurve(params, nSexes, NatMortType, Ages,
+                                              ObsDiscAgeFreq, DiscPropCatchAtAge)
+      NLLDisc = res$NLL
+    }
+
+    NLL = NLLRet + NLLDisc
+    cat("NLL", NLL, "NLLRet", NLLRet, "NLLDisc", NLLDisc,"FMort", FMort, "SelA50", SelA50, "SelA95", SelA95,
+        "RetA50", RetA50, "RetA95", RetA95, "\n")
   }
+
+  NLL_NatMort = 0
   if (NatMortType == 2) {
     Meanlog_NatMort <- log(NatMort) - 0.5 * NatMort_sd^2
     Estlog_NatMort = params[2]
@@ -13702,8 +14681,10 @@ Calculate_NLL_LogisticCatchCurve<- function (params)
                          NatMort_sd, log = TRUE)
     NLL = NLL + NLL_NatMort
   }
+
   return(NLL)
 }
+
 
 #' Return Dirchlet multinomial negative log-likelihood for an age-based catch curve
 #'
@@ -13720,277 +14701,63 @@ Calculate_NLL_LogisticCatchCurve<- function (params)
 #' @param Ages ages considered in the analysis
 #' @param ObsAgeFreq observed age frequency data
 #' @param ExpPropAtAge expected proportions at age, given parameter values
-#' @param F_Pen value of penalty function for fishing mortality
 #'
 #' @return negative log-likelihood (NLL) for Dirichlet multinomial distribution
-CalcDirMultNLL_LogisticCatchCurve <- function(params, nSexes, NatMortType, Ages, ObsAgeFreq, ExpPropAtAge, F_Pen) {
+CalcDirMultNLL_LogisticCatchCurve <- function(params, nSexes, NatMortType,
+                                              Ages, ObsAgeFreq, ExpPropAtAge) {
 
-  if (is.vector (ObsAgeFreq)) ObsAgeFreq = t(as.matrix(ObsAgeFreq))
-  if (nSexes == 1 & NatMortType == 1)  temp = params[4]
-  if (nSexes == 1 & NatMortType == 2)  temp = params[5]
-  if (nSexes == 2 & NatMortType == 1)  temp = params[6]
-  if (nSexes == 2 & NatMortType == 2)  temp = params[7]
-  DM_theta = 1/(1+exp(-temp))
+  if (is.vector(ObsAgeFreq)) ObsAgeFreq = t(as.matrix(ObsAgeFreq))
 
-  EmptyFrame <- data.frame(matrix(nrow = nSexes, ncol = length(Ages)))
-  colnames(EmptyFrame) <- Ages
-  ObsPropAtAge <- EmptyFrame
-  nAges = length(Ages)
+  nparams = length(params)
+  temp = params[nparams]
+  DM_theta = 1 / (1 + exp(-temp))
 
   NLL = 0
+  nAges = length(Ages)
+
   for (s in 1:nSexes) {
-    nObs = sum(ObsAgeFreq[s,]) # number of observations for sex
-    ObsPropAtAge[s,] = ObsAgeFreq[s,] / nObs
 
-    sum1 = 0; sum2 = 0
-    for (t in 1:nAges) {
-      sum1 = sum1 + lgamma(nObs * ObsPropAtAge[s,t] + 1)
-      sum2 = sum2 + (lgamma(nObs * ObsPropAtAge[s,t] + DM_theta * nObs * ExpPropAtAge[s,t]) -
-                       lgamma(DM_theta * nObs * ExpPropAtAge[s,t]))
+    nObs = sum(ObsAgeFreq[s,])
+
+    # Observed counts
+    ObsCounts = as.numeric(ObsAgeFreq[s,])
+
+    # Expected proportions
+    ExpProp = as.numeric(ExpPropAtAge[s,])
+
+    # Check for observations in impossible age classes
+    if (any(ExpProp == 0 & ObsCounts > 0)) {
+      return(list(NLL = Inf, DM_theta = DM_theta))
     }
-    NLL = NLL -(lgamma(nObs+1) - sum1 + (lgamma(DM_theta * nObs) -
-                                       lgamma(nObs + DM_theta * nObs)) + sum2)
-    # cat("NLL",NLL,'\n')
-  }
-  NLL = NLL + F_Pen
 
-  result = list(NLL=NLL,
-                DM_theta=DM_theta,
-                ObsAgeFreq=ObsAgeFreq)
+    # Only include age classes with positive expected probabilities
+    valid = ExpProp > 0
+
+    # Dirichlet concentration parameters
+    alpha = DM_theta * nObs * ExpProp[valid]
+
+    # Observed counts for valid age classes
+    counts = ObsCounts[valid]
+
+    # Dirichlet-multinomial log-likelihood
+    logLik = lgamma(nObs + 1) -
+      sum(lgamma(counts + 1)) +
+      lgamma(sum(alpha)) -
+      lgamma(nObs + sum(alpha)) +
+      sum(lgamma(counts + alpha) - lgamma(alpha))
+
+    NLL = NLL - logLik
+
+  }
+
+  result = list(
+    NLL = NLL,
+    DM_theta = DM_theta
+  )
 
   return(result)
-
 }
 
-
-#' Get statistical outputs from a fitted catch curve with age-based, logistic selectivity
-#'
-#' This function fits a catch curve with an asymptotic, age-based logistic selectivity curve,
-#' to a sample of fish age frequency data, by minimising either a multinomial or Dirichlet
-#' multinomial the negative log-likelihood associated with the parameters and data, using nlminb.
-#' It provides various statistical outputs including convergence statistics, parameter estimates
-#' and associated 95 percent confidence limits and associated variance-covariance matrix, calculated
-#' using the MASS package
-#'
-#' @param params model parameters log(c(FMort, SelA50, SelDelta) for multinomial NLL or
-#' log(c(FMort, SelA50, SelDelta, theta) for Dirichlet multinomial NLL
-#' @param nSexes 1 or 2
-#' @param DistnType 1 = Multinomial, 2 = Dirichlet multinomial
-#' @param SelDeltaVal NA, or fixed value if not estimating this parameter
-#' @param NatMortType 1 = fixed, 2 = estimated with prior
-#' @param NatMort natural mortality, in normal space. If NatMortType = 2, this is expected value of this parameter in normal space
-#' @param NatMort_sd standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
-#' @param Ages ages in observed data
-#' @param ObsAgeFreq observed age frequency data
-#'
-#' @return negative log-likelihood (nll), nlminb convergence diagnostic (convergence)
-#' sample size (SampleSize), parameter estimates with lower and upper 95 percent
-#' confidence limits (ParamEst), estimated fishing mortality and standard error (EstFMort, EstFMort_se)
-#' variance-covariance matrix for estimated parameters (vcov.Params), parameter correlation matrix (cor.Params),
-#' standard errors for estimated parameters (lnEstFMort_se, lnEstSelA50_se, lnEstFSelA95_se), selectivity at age (SelAtAge), fishing
-#' mortality at age (FAtAge), sex-specific estimated frequencies at age with associated 95 percent confidence limits
-#' (EstFreq, EstFreq_Zlow, EstFreq_Zup, EstFreq_2, EstFreq_Zlow_2, EstFreq_Zup_2), median and lower 2.5 and upper
-#' 97.5 percentiles of estimates for sex-specific frequency at age (EstFreq.sim_1, EstFreq.sim_2), selectivity parameters in normal
-#' space, if combined sex model (SelA50.sim, SelA95.sim), fishing mortality (FMort.sim) and total mortality (EstZMort.sim), estimated parameters from saved par
-#' object (Estparams), Dirichlet multinomial effective sample size estimate (EffSampSize), if using this
-#' objective function
-#' @examples
-#' # Simulate data from Multinomial distribution (single sex)
-#' set.seed(123)
-#' MinAge = 1
-#' MaxAge = 40
-#' Ages = MinAge:MaxAge
-#' NatMort = exp(1.46 - (1.01 * (log(MaxAge)))) # i.e. Hoenig's (1983) eqn for fish
-#' FMort = 0.1
-#' ZMort = FMort + NatMort
-#' SelA50 = 6
-#' SelA95 = 8
-#' SampleSize = 1000 # required sample size. For 2 sex model, same sample size generated for each sex.
-#' Res=SimAgeFreqData_EqMod(SampleSize, MinAge, MaxAge, SelA50, SelA95, NatMort, FMort)
-#' ObsAgeFreq = unlist(as.vector(Res$CatchSample)) # input as vector for single sex model
-#' # Specify catch curve model and required inputs for that model
-#' nSexes = 1
-#' DistnType = 1 # 1 = Multinomial, 2 = Dirichlet multinomial
-#' SelDeltaVal = NA # NA, or fixed value if not estimating this parameter
-#' NatMortType = 1 # 1 = fixed, 2 = estimated with prior
-#' NatMort = exp(1.46 - (1.01 * (log(MaxAge))))
-#' NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
-#' Init_FMort = 0.2
-#' Init_SelA50 = 5
-#' Init_SelDelta = 2
-#' params = log(c(Init_FMort, Init_SelA50, Init_SelDelta))
-#' res=GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
-#' res$ParamEst
-#' library(dirmult)
-#' # Simulate data from Dirichlet multinomial distribution (single sex)
-#' # J = number of fish sampling events
-#' # K = number of age classes
-#' # n = number of fish sampled from each sampling event
-#' # pi = expected proportion at age
-#' # theta = amount of autocorrelation between ages of fish within sampling events
-#' # Fit catch curve with Dirichlet multinomial distribution objective function (single sex)
-#' set.seed(123)
-#' theta_val = 0.3
-#' simDat = simPop(J=50, K=nAges, n=10, pi=as.vector(unlist(Res$PropAtAge[1,])), theta=theta_val)
-#' simAges = data.frame(simDat$data)
-#' colnames(simAges)=Ages
-#' ObsAgeFreq = as.vector(colSums(simAges))
-#' nSexes = 1
-#' DistnType = 2 # 1 = Multinomial, 2 = Dirichlet multinomial
-#' SelDeltaVal = NA # NA, or fixed value if not estimating this parameter
-#' NatMortType = 1 # 1 = fixed, 2 = estimated with prior
-#' NatMort = exp(1.46 - (1.01 * (log(MaxAge))))
-#' NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
-#' Init_FMort = 0.1
-#' Init_SelA50 = 5
-#' Init_SelDelta = 2
-#' Init_theta = 0.35
-#' Init_theta_logit = log(Init_theta/(1-Init_theta)) # logit transform (so theta is always between 0 and 1)
-#' params = c(log(Init_FMort), log(Init_SelA50), log(Init_SelDelta), Init_theta_logit)
-#' res=GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
-#' res$ParamEst
-#' res$EffSampSize
-#' # Simulate data from Multinomial distribution (two sexes)
-#' set.seed(123)
-#' MinAge = 1
-#' MaxAge = 40
-#' Ages = MinAge:MaxAge
-#' NatMort <- exp(1.46 - (1.01 * (log(MaxAge)))) # i.e. Hoenig's (1983) eqn for fish
-#' FMort = 0.1
-#' ZMort = FMort + NatMort
-#' SelA50 = c(6,6.5)
-#' SelA95 = c(8,8.5)
-#' SampleSize = 1000 # required sample size. For 2 sex model, same sample size generated for each sex.
-#' Res=SimAgeFreqData_EqMod(SampleSize, MinAge, MaxAge, SelA50, SelA95, NatMort, FMort)
-#' ObsAgeFreq = Res$CatchSample
-#' # fit model (multinomial distribution - two sexes)
-#' nSexes = 2
-#' DistnType = 1 # 1 = Multinomial, 2 = Dirichlet multinomial
-#' SelDeltaVal = NA # NA, or fixed value if not estimating this parameter
-#' NatMortType = 1 # 1 = fixed, 2 = estimated with prior
-#' NatMort = exp(1.46 - (1.01 * (log(MaxAge))))
-#' NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
-#' Init_FMort = 0.2
-#' Init_SelA50 = c(5,5)
-#' Init_SelDelta = c(2,2.5)
-#' params = log(c(Init_FMort, Init_SelA50, Init_SelDelta))
-#' res=GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
-#' res$ParamEst
-#' # Simulate data from Dirichlet multinomial distribution (two sexes)
-#' # two sexes
-#' set.seed(123)
-#' theta_val = 0.3
-#' # Females
-#' simDat_Fem = simPop(J=50, K=nAges, n=10, pi=as.vector(unlist(Res$PropAtAge[1,])), theta=theta_val)
-#' simAges_Fem = data.frame(simDat_Fem$data)
-#' colnames(simAges_Fem)=Ages
-#' ObsAgeFreq_Fem = as.vector(colSums(simAges_Fem))
-#' # Males
-#' simDat_Mal = simPop(J=50, K=nAges, n=10, pi=as.vector(unlist(Res$PropAtAge[2,])), theta=theta_val)
-#' simAges_Mal = data.frame(simDat_Mal$data)
-#' colnames(simAges_Mal)=Ages
-#' ObsAgeFreq_Mal = as.vector(colSums(simAges_Mal))
-#' ObsAgeFreq = t(data.frame(ObsAgeFreq_Fem,ObsAgeFreq_Mal))
-#' colnames(ObsAgeFreq)=Ages
-#' # fit model (Dirichlet multinomial distribution - two sexes)
-#' nSexes = 2
-#' DistnType = 2 # 1 = Multinomial, 2 = Dirichlet multinomial
-#' SelDeltaVal = NA # NA, or fixed value if not estimating this parameter
-#' NatMortType = 1 # 1 = fixed, 2 = estimated with prior
-#' NatMort = exp(1.46 - (1.01 * (log(MaxAge))))
-#' NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
-#' Init_FMort = 0.1
-#' Init_SelA50 = c(5,5)
-#' Init_SelDelta = c(2.5,2.5)
-#' Init_theta = 0.3
-#' Init_theta_logit = log(Init_theta/(1-Init_theta)) # logit transform (so theta is always between 0 and 1)
-#' params = c(log(Init_FMort), log(Init_SelA50), log(Init_SelDelta), Init_theta_logit)
-#' res=GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
-#' res$ParamEst
-#' res$EffSampSize
-#' @export
-GetLogisticCatchCurveResults <- function (params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
-{
-
-  # fit model using nlminb and save outputs
-  nlmb = nlminb(params, Calculate_NLL_LogisticCatchCurve)
-  hess.out = optimHess(nlmb$par, Calculate_NLL_LogisticCatchCurve)
-  vcov.Params = solve(hess.out)
-  ses = sqrt(diag(vcov.Params))
-  nll = nlmb$objective
-  convergence = nlmb$convergence
-  params = nlmb$par
-  vcov.params = vcov.Params
-
-  # compute parameter correlation matrix
-  temp = diag(1/sqrt(diag(vcov.Params)))
-  cor.Params=temp %*% vcov.Params %*% temp
-
-  # get parameter estimates and associated 95% CLs, in normal space
-  res = GetParamEst_LogisticCatchCurve(params, SelDeltaVal, ses, nSexes, DistnType, NatMortType)
-  ParamEst = res$ParamEst; EstFMort = res$EstFMort; EstTheta = res$EstTheta
-  EstSelA50 = res$EstSelA50; EstSelA50_1=res$EstSelA50_1; EstSelA50_2=res$EstSelA50_2
-  EstSelA95 = res$EstSelA95; EstSelA95_1=res$EstSelA95_1; EstSelA95_2=res$EstSelA95_2
-
-  # get selectivity and mortality at age outputs
-  res = GetSelAndMortAtAge_LogisticCatchCurve(params, nSexes, EstFMort, Ages, EstSelA50, EstSelA95,
-                                              EstSelA50_1, EstSelA95_1, EstSelA50_2, EstSelA95_2)
-  SelAtAge = res$SelAtAge; FAtAge = res$FAtAge; ZAtAge = res$ZAtAge; nSexes = res$nSexes
-
-  if (nSexes==1) SampleSize = sum(ObsAgeFreq)
-  if (nSexes==2) SampleSize = c(sum(ObsAgeFreq[1,]),sum(ObsAgeFreq[2,]))
-
-  # Get estimates and 95% CLs from resampling
-  res = GetResampResults_LogisticCatchCurve(params, vcov.params, SelDeltaVal, nSexes, DistnType, NatMortType, Ages)
-  sims = res$sims; ParamSims = res$ParamSims
-  EstFreq.sim_1 = res$EstFreq.sim_1; EstFreq.sim_2 = res$EstFreq.sim_2
-  EstFreq = res$EstFreq; EstFreq_Zlow = res$EstFreq_Zlow; EstFreq_Zup = res$EstFreq_Zup
-  EstFreq_2 = res$EstFreq_2; EstFreq_Zlow_2 = res$EstFreq_Zlow_2; EstFreq_Zup_2 = res$EstFreq_Zup_2
-
-  # Dirichlet multinomial effective sample size
-  EffSampSize = NA
-  if (DistnType == 2) {
-    temp = ((1 + (EstTheta*sum(ObsAgeFreq))) / (1 + EstTheta))
-    EffSampSize <- t(data.frame(EffSampSize = temp))
-    colnames(EffSampSize) = c("Estimate", "lw_95%CL", "up_95%CL")
-  }
-
-  # get Laplace approximate to posterior estimate for mean of M, when estimated with a prior
-  NatMort_PosteriorMeanLaplaceApprox = NA
-  if (NatMortType == 2) NatMort_PosteriorMeanLaplaceApprox = exp(params[2] + 0.5 * ses[2]^2)
-
-  ModelDiag = list(lnEstFMort.se = ses[1],
-                   lnEstSelA50.se = ses[2],
-                   lnEstFSelA95.se = ses[3],
-                   SelAtAge = SelAtAge,
-                   FAtAge = FAtAge,
-                   EstFreq = EstFreq,
-                   EstFreq_Zlow = EstFreq_Zlow,
-                   EstFreq_Zup = EstFreq_Zup,
-                   EstFreq_2 = EstFreq_2,
-                   EstFreq_Zlow_2 = EstFreq_Zlow_2,
-                   EstFreq_Zup_2 = EstFreq_Zup_2,
-                   sims = sims,
-                   EstFreq.sim_1 = EstFreq.sim_1,
-                   EstFreq.sim_2 = EstFreq.sim_2,
-                   Estparams = nlmb$par,
-                   NatMort_PosteriorMeanLaplaceApprox = NatMort_PosteriorMeanLaplaceApprox)
-
-  results = list(nll = nll,
-                 convergence = convergence,
-                 SampleSize = SampleSize,
-                 ParamEst = ParamEst,
-                 ParamSims = ParamSims,
-                 EstFMort = EstFMort,
-                 EstFMort_se = ses[1],
-                 vcov.Params = vcov.Params,
-                 cor.Params = cor.Params,
-                 EffSampSize = EffSampSize,
-                 ModelDiag = ModelDiag)
-
-  return(results)
-
-}
 
 #' Plot parameter correlations estimated by age, length and age-length catch curves
 #'
@@ -14069,7 +14836,8 @@ GetLogisticCatchCurveResults <- function (params, nSexes, DistnType, SelDeltaVal
 #' Init_SelA50 = 5
 #' Init_SelDelta = 2
 #' params = log(c(Init_FMort, Init_SelA50, Init_SelDelta))
-#' FittedRes=GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
+#' FittedRes=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 #' FittedRes$ParamEst
 #' ParamSims <- FittedRes$ParamSims[,c(1,3,4)]
 #' plot_labels <- c("F","A[50]","A[95]")
@@ -14221,10 +14989,11 @@ Plot_Param_Correlations <- function(ParamSims, plot_labels = NA) {
 #' Init_SelA50 = 5
 #' Init_SelDelta = 2
 #' params = log(c(Init_FMort, Init_SelA50, Init_SelDelta))
-#' CCResults=GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
+#' CCResults=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 #' CCResults$ParamEst
-#' PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, SelDeltaVal,
-#'                                           NatMortType, NatMort, NatMort_sd, ObsAgeFreq, CatchCurveModel, MainLabel=NA,
+#' PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
+#'                                           NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
 #'                                           xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults)
 #'
 #' # Simulate data from Dirichlet multinomial distribution (single sex)
@@ -14254,11 +15023,12 @@ Plot_Param_Correlations <- function(ParamSims, plot_labels = NA) {
 #' Init_theta = 0.35
 #' Init_theta_logit = log(Init_theta/(1-Init_theta)) # logit transform (so theta is always between 0 and 1)
 #' params = c(log(Init_FMort), log(Init_SelA50), log(Init_SelDelta), Init_theta_logit)
-#' CCResults=GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
+#' CCResults=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 #' CCResults$ParamEst
 #' CCResults$EffSampSize
-#' PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, SelDeltaVal,
-#'                                           NatMortType, NatMort, NatMort_sd, ObsAgeFreq, CatchCurveModel, MainLabel=NA,
+#' PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
+#'                                           NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
 #'                                           xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults)
 #'
 #' # Simulate data from Multinomial distribution (two sexes)
@@ -14286,10 +15056,11 @@ Plot_Param_Correlations <- function(ParamSims, plot_labels = NA) {
 #' Init_SelA50 = c(5,5)
 #' Init_SelDelta = c(2,2.5)
 #' params = log(c(Init_FMort, Init_SelA50, Init_SelDelta))
-#' CCResults=GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
+#' CCResults=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 #' CCResults$ParamEst
-#' PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, SelDeltaVal,
-#'                                           NatMortType, NatMort, NatMort_sd, ObsAgeFreq, CatchCurveModel, MainLabel=NA,
+#' PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
+#'                                           NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
 #'                                           xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults)
 #'
 #' # Simulate data from Dirichlet multinomial distribution (two sexes)
@@ -14320,16 +15091,17 @@ Plot_Param_Correlations <- function(ParamSims, plot_labels = NA) {
 #' Init_theta = 0.3
 #' Init_theta_logit = log(Init_theta/(1-Init_theta)) # logit transform (so theta is always between 0 and 1)
 #' params = c(log(Init_FMort), log(Init_SelA50), log(Init_SelDelta), Init_theta_logit)
-#' CCResults=GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
+#' CCResults=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+#'                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 #' CCResults$ParamEst
 #' CCResults$EffSampSize
-#' PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, SelDeltaVal,
-#'                                           NatMortType, NatMort, NatMort_sd, ObsAgeFreq, CatchCurveModel, MainLabel=NA,
+#' PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
+#'                                           NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
 #'                                           xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults)
 #' @export
-PlotAgeBasedCatchCurveResults_NormalSpace <- function(RecAssump, SpecRecAge, MinFreq, MinAge, MaxAge, nSexes, DistnType, SelDeltaVal,
-                                                      NatMortType, NatMort, NatMort_sd, ObsAgeFreq, CatchCurveModel, MainLabel,
-                                                      xaxis_lab, yaxis_lab, xmax, xint, ymax, yint, PlotCLs, CCResults) {
+PlotAgeBasedCatchCurveResults_NormalSpace <- function(RecAssump, SpecRecAge, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
+                                                      NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel,
+                                                      MainLabel, xaxis_lab, yaxis_lab, xmax, xint, ymax, yint, PlotCLs, CCResults) {
 
 
   if (is.na(xaxis_lab)) xaxis_lab = "Age class"
@@ -14378,7 +15150,8 @@ PlotAgeBasedCatchCurveResults_NormalSpace <- function(RecAssump, SpecRecAge, Min
     if (is.list(CCResults)) {
       Res =  CCResults
     } else {
-      Res = GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
+      Res = GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+                                         ObsRetAgeFreq, ObsDiscAgeFreq)
     }
   }
 
@@ -14419,8 +15192,6 @@ PlotAgeBasedCatchCurveResults_NormalSpace <- function(RecAssump, SpecRecAge, Min
     if (PlotCLs == TRUE) {
       sm1 = spline(Ages[j], Res$ModelDiag$EstFreq_Zlow[1:length(jj)], n=100, method="natural")
       sm2 = spline(Ages[j], Res$ModelDiag$EstFreq_Zup[1:length(j)], n=100, method="natural")
-      # if (length(which(sm1$y<0))>0) sm1$y[1:max(which(sm1$y<0))]=0
-      # if (length(which(sm2$y<0))>0) sm2$y[1:max(which(sm2$y<0))]=0
       if (length(which(sm1$y < 0)) > 0) sm1$y[which(sm1$y < 0)] = 0
       if (length(which(sm2$y < 0)) > 0) sm2$y[which(sm2$y < 0)] = 0
       x = c(sm1$x, rev(sm2$x)) # using shading for 95% CLs
@@ -14574,12 +15345,12 @@ PlotAgeBasedCatchCurveResults_NormalSpace <- function(RecAssump, SpecRecAge, Min
 #' Init_SelA50 = 5
 #' Init_SelA95 = 7
 #' params = log(c(Init_FMort, Init_SelA50, SelA95))
-#' PlotAgeBasedCatchCurveResults_LogSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType,  SelDeltaVal, NatMortType,
-#'                                        NatMort, NatMort_sd, ObsAgeFreq, CatchCurveModel, MainLabel=NA, xaxis_lab=NA,
+#' PlotAgeBasedCatchCurveResults_LogSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType,  EstRetenAtAge, NatMortType,
+#'                                        NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA, xaxis_lab=NA,
 #'                                        yaxis_lab=NA, ymin=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults=NA)
 #' @export
-PlotAgeBasedCatchCurveResults_LogSpace <- function(RecAssump, SpecRecAge, MinFreq, MinAge, MaxAge, nSexes, DistnType, SelDeltaVal,
-                                                   NatMortType, NatMort, NatMort_sd, ObsAgeFreq, CatchCurveModel, MainLabel,
+PlotAgeBasedCatchCurveResults_LogSpace <- function(RecAssump, SpecRecAge, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
+                                                   NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel,
                                                    xaxis_lab, yaxis_lab, ymin, xmax, xint, ymax, yint, PlotCLs, CCResults) {
 
   if (is.na(xaxis_lab)) xaxis_lab = "Age class"
@@ -14619,7 +15390,8 @@ PlotAgeBasedCatchCurveResults_LogSpace <- function(RecAssump, SpecRecAge, MinFre
     if (is.list(CCResults)) {
       Res =  CCResults
     } else {
-      Res = GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
+      Res = GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+                                         ObsRetAgeFreq, ObsDiscAgeFreq)
     }
   }
 

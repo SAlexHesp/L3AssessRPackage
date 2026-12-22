@@ -10,8 +10,7 @@ CalcDirMultNLL_LogisticCatchCurve(
   NatMortType,
   Ages,
   ObsAgeFreq,
-  ExpPropAtAge,
-  F_Pen
+  ExpPropAtAge
 )
 }
 \arguments{
@@ -27,8 +26,6 @@ log(c(FMort, SelA50, SelDelta, theta) for Dirichlet multinomial NLL}
 \item{ObsAgeFreq}{observed age frequency data}
 
 \item{ExpPropAtAge}{expected proportions at age, given parameter values}
-
-\item{F_Pen}{value of penalty function for fishing mortality}
 }
 \value{
 negative log-likelihood (NLL) for Dirichlet multinomial distribution

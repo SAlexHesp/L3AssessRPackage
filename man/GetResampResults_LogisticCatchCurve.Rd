@@ -2,16 +2,21 @@
 % Please edit documentation in R/L3Analyses.R
 \name{GetResampResults_LogisticCatchCurve}
 \alias{GetResampResults_LogisticCatchCurve}
-\title{Get estimates of parameters with uncertainty and frequency at age from resampling}
+\title{Get estimates of parameters, selectivity and mortality vector and frequency at age from resampling}
 \usage{
 GetResampResults_LogisticCatchCurve(
   params,
   vcov.params,
-  SelDeltaVal,
+  EstRetenAtAge,
   nSexes,
   DistnType,
   NatMortType,
-  Ages
+  EstNatMort,
+  EstFMort,
+  DiscMort,
+  Ages,
+  ObsRetAgeFreq,
+  ObsDiscAgeFreq
 )
 }
 \arguments{
@@ -20,7 +25,7 @@ log(c(FMort, SelA50, SelDelta, theta) for Dirichlet multinomial NLL}
 
 \item{vcov.params}{variance-covarience matrix for estimated parameters}
 
-\item{SelDeltaVal}{NA, or fixed value if not estimating this parameter}
+\item{EstRetenAtAge}{NA, or fixed vector inputted by user}
 
 \item{nSexes}{1 or 2}
 
@@ -28,12 +33,23 @@ log(c(FMort, SelA50, SelDelta, theta) for Dirichlet multinomial NLL}
 
 \item{NatMortType}{1 = fixed, 2 = estimated with prior}
 
-\item{Ages}{ages considered in analysis}
+\item{EstNatMort}{Natural mortality}
+
+\item{EstFMort}{Fully-selected fishing mortality}
+
+\item{DiscMort}{Proportion of discarded fish that die (if any discarding)}
+
+\item{Ages}{ages considered by the model}
+
+\item{ObsRetAgeFreq}{observed age data for retained fish}
+
+\item{ObsDiscAgeFreq}{observed age data for discarded fish}
 }
 \value{
-all values for resampled, estimated parameters (sims), estimates from resampling of estimated
-frequencies at age with 95 percent CLs, either for combined or separate sexes (EstFreq.sim_1, EstFreq.sim_2,
-EstFreq, EstFreq_Zlow, EstFreq_Zup, EstFreq_Zlow_2, EstFreq_Zup_2), and values for individual parameters (ParamSims)
+sims, ParamSims, SelA50.sim, RetA50.sim, SelDelta.sim, RetDelta.sim, SelA95.sim, RetA95.sim
+FMort.sim, EstTheta.sim, GearSelAtAge.sim, RetenAtAge.sim, LandSelAtAge.sim, DiscSelAtAge.sim, FAtAge.sim
+LandFAtAge.sim, DiscFAtAge.sim, ZAtAge.sim, RetCatchAtAge.sim, DiscCatchAtAge.sim, RetPropCatchAtAge.sim,
+DiscPropCatchAtAge.sim, EstRetFreq.sim, EstDiscFreq.sim
 }
 \description{
 This function returns values estimates of parameters with uncertainty and frequency at age from resampling

@@ -85,7 +85,8 @@ Init_FMort = 0.2
 Init_SelA50 = 5
 Init_SelDelta = 2
 params = log(c(Init_FMort, Init_SelA50, Init_SelDelta))
-FittedRes=GetLogisticCatchCurveResults(params, nSexes, DistnType, SelDeltaVal, NatMortType, NatMort, NatMort_sd, Ages, ObsAgeFreq)
+FittedRes=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+                                 ObsRetAgeFreq, ObsDiscAgeFreq)
 FittedRes$ParamEst
 ParamSims <- FittedRes$ParamSims[,c(1,3,4)]
 plot_labels <- c("F","A[50]","A[95]")

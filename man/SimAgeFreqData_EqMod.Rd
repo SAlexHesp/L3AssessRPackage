@@ -2,58 +2,89 @@
 % Please edit documentation in R/L3Analyses.R
 \name{SimAgeFreqData_EqMod}
 \alias{SimAgeFreqData_EqMod}
-\title{Simulate age frequency data}
+\title{Simulate age frequency data from simple equilibrium age-structured model}
 \usage{
 SimAgeFreqData_EqMod(
   SampleSize,
+  DistnType,
+  Theta,
   MinAge,
   MaxAge,
   SelA50,
   SelA95,
+  RetA50,
+  RetA95,
+  EstRetenAtAge,
+  DiscMort,
   NatMort,
   FMort
 )
 }
 \arguments{
-\item{SampleSize}{required sample size}
+\item{SampleSize}{total required sample size}
+
+\item{DistnType}{# 1=multinomial, 2=Dirichlet multinomial}
+
+\item{Theta}{# Smaller value # smaller value = greater dispersion (between 0 and 1)}
 
 \item{MinAge}{minimum age}
 
 \item{MaxAge}{maximum age}
 
-\item{SelA50}{age at 50 percent selectivity}
+\item{SelA50}{age at 50 percent gear selectivity}
 
-\item{SelA95}{age at 95 percent selectivity}
+\item{SelA95}{age at 95 percent gear selectivity}
 
-\item{NatMort}{natural mortality}
+\item{EstRetenAtAge}{input vector. Set to NA, or specify vector (common to both sexes, if 2 sex model)}
 
-\item{FMort}{fully-selected fishing mortality}
+\item{DiscMort}{# proportion of any released fish that die}
+
+\item{NatMort}{# natural mortality}
+
+\item{FMort}{# fully-selected fishing mortality}
+
+\item{RetenA50}{age at 50 percent retention}
+
+\item{RetenA95}{age at 95 percent retention}
 }
 \value{
-Age classes (Ages), selectivity at age (SelAtAge), expected proportions at age (PropAtAge), observed
-catch frequency at age (CatchSample)
+Ages, GearSelAtAge, RetenAtAge, LandSelAtAge, DiscSelAtAge, LandFAtAge, DiscFAtAge, FAtAge=FAtAge,
+ZAtAge, N, RetCatchAtAge, DiscCatchAtAge, RetPropCatchAtAge, DiscPropCatchAtAge, RetSampleSize, DiscSampleSize, RetCatchSample, DiscCatchSample
 }
 \description{
-Simulate age frequency data with specified selectivity and mortality parameters
+Simulate age frequency data with specified selectivity, retention and mortality parameters.
+Model outputs samples associated with landings and discards (if specified). Can simulate
+data from a multinomial distribution, or Dirichlet multinomial distribution
 }
 \examples{
 # simulate data
+library(MCMCpack)  # rdirichlet
 set.seed(123)
-MinAge = 1
+DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
+SampleSize = 1000
+MinAge = 0
 MaxAge = 40
 Ages = MinAge:MaxAge
-NatMort <- exp(1.46 - (1.01 * (log(MaxAge)))) # i.e. Hoenig's (1983) eqn for fish
+nAges = length(Ages)
+# single sex model
+SelA50 = 3
+SelA95 = 5
+RetenA50 = 6
+RetenA95 = 8
+EstRetenAtAge=NA
+# two sex model
+# SelA50 = c(3,3.5)
+# SelA95 = c(5,5.5)
+# RetenA50 = c(6,6.5)
+# RetenA95 = c(8,8.5)
+# RetenA50 = NA
+# RetenA95 = NA
+# EstRetenAtAge = NA
+DiscMort = 0
+NatMort = 0.12
 FMort = 0.1
-ZMort = FMort + NatMort
-# single sex
-SelA50 = 6
-SelA95 = 8
-# two sexes
-# assuming same natural and fishing mortality,
-# but potentially different age-based selectivity, e.g. due to different growth
-# SelA50 = c(6,5.5)
-# SelA95 = c(8,7.5)
-SampleSize = 1000 # required sample size. For 2 sex model, same sample size generated for each sex.
-Res=SimAgeFreqData_EqMod(SampleSize, MinAge, MaxAge, SelA50, SelA95, NatMort, FMort)
-ObsAgeFreq = Res$CatchSample
+res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+                         RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+
 }
