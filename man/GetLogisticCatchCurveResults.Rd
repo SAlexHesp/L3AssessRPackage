@@ -49,12 +49,19 @@ retention probabilities if only estimating gear selectivity params.}
 }
 \value{
 All estimated parameters and 95 percent CLs (ParamEst), and also for estimates of individual selectivity parameters
+}
+\description{
+This function fits a catch curve with an asymptotic, age-based logistic selectivity curve,
+to a sample of fish age frequency data, by minimising either a multinomial or Dirichlet
+multinomial the negative log-likelihood associated with the parameters and data, using nlminb.
+It provides various statistical outputs including convergence statistics, parameter estimates
+and associated 95 percent confidence limits and associated variance-covariance matrix, calculated
+using the MASS package
+}
+\examples{
 # library(L3Assess)
 # library(MCMCpack)  # rdirichlet
-# ****************************************************************************
-# simulate data and fit to retained catch sample from multinomial distribution
-# ****************************************************************************
-# Simulate data - single sex
+# simulate data for single sex and fit to retained catch sample from multinomial distribution
 set.seed(123)
 DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
 Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
@@ -65,6 +72,8 @@ Ages = MinAge:MaxAge
 nAges = length(Ages)
 SelA50 = 4
 SelA95 = 5.5
+RetA50 = NA
+RetA95 = NA
 EstRetenAtAge <- rep(1,nAges)
 DiscMort = 0
 NatMort = 0.12
@@ -88,10 +97,7 @@ params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta)))
 res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 res$ParamEst
-# ****************************************************************************
-# simulate data and fit to retained catch sample from multinomial distribution
-# ****************************************************************************
-# Simulate data - single sex
+# simulate data for single sex and fit to retained catch sample from multinomial distribution
 set.seed(123)
 DistnType = 2 # 1=multinomial, 2=Dirichlet multinomial
 Theta = 0.3 # Smaller value # smaller value = greater dispersion (between 0 and 1)
@@ -102,6 +108,8 @@ Ages = MinAge:MaxAge
 nAges = length(Ages)
 SelA50 = 4
 SelA95 = 5.5
+RetA50 = NA
+RetA95 = NA
 EstRetenAtAge <- rep(1,nAges)
 DiscMort = 0
 NatMort = 0.12
@@ -127,10 +135,7 @@ params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta)),Init_theta_log
 res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 res$ParamEst
-# ****************************************************************************************
-# simulate data and fit to retained + discarded catch sample from multinomial distribution
-# ****************************************************************************************
-# Simulate data - single sex
+# simulate data for single sex and fit to retained + discarded catch sample from multinomial distribution
 set.seed(123)
 DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
 Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
@@ -168,10 +173,7 @@ params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta, Init_RetA50, In
 res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 res$ParamEst
-# **************************************************************************************************
-# simulate data and fit to retained + discarded catch sample from Dirichlet multinomial distribution
-# **************************************************************************************************
-# Simulate data - single sex
+# simulate data for single sex and fit to retained + discarded catch sample from Dirichlet multinomial distribution
 set.seed(123)
 DistnType = 2 # 1=multinomial, 2=Dirichlet multinomial
 Theta = 0.3 # Smaller value # smaller value = greater dispersion (between 0 and 1)
@@ -211,10 +213,7 @@ params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta, Init_RetA50, In
 res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 res$ParamEst
-# ********************************************************************************************************
-# simulate data and fit to retained catch sample from multinomial distribution, estimate natural mortality
-# ********************************************************************************************************
-# Simulate data - single sex
+# simulate data for single sex and fit to retained catch sample from multinomial distribution, estimate natural mortality
 set.seed(123)
 DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
 Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
@@ -249,10 +248,8 @@ params = c(InitFishMort_logit, log(c(Init_NatMort, Init_SelA50, Init_SelDelta)))
 res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 res$ParamEst
-# ********************************************************************************************************************
-# simulate data and fit to retained + discarded catch sample from multinomial distribution, estimate natural mortality
-# ********************************************************************************************************************
-# Simulate data - single sex
+# simulate data for single sex and fit to retained + discarded catch sample from multinomial distribution,
+# and estimate natural mortality
 set.seed(123)
 DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
 Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
@@ -291,10 +288,7 @@ params = c(InitFishMort_logit, log(c(Init_NatMort, Init_SelA50, Init_SelDelta, I
 res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 res$ParamEst
-# ****************************************************************************
-# simulate data and fit to retained catch sample from multinomial distribution
-# ****************************************************************************
-# simulate data - two sexes
+# simulate data for two sexes and fit to retained catch sample from multinomial distribution
 set.seed(123)
 DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
 Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
@@ -332,10 +326,7 @@ params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta)))
 res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 res$ParamEst
-# **************************************************************************************
-# simulate data and fit to retained catch sample from Dirichlet multinomial distribution
-# **************************************************************************************
-# simulate data-  two sexes
+# simulate data for two sexes and fit to retained catch sample from Dirichlet multinomial distribution
 set.seed(123)
 DistnType = 2 # 1=multinomial, 2=Dirichlet multinomial
 Theta = 0.3 # Smaller value # smaller value = greater dispersion (between 0 and 1)
@@ -375,10 +366,7 @@ params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta)), Init_theta_lo
 res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 res$ParamEst
-# *****************************************************************************************
-# simulate data and fit to retained and discard catch samples from multinomial distribution
-# *****************************************************************************************
-# simulate  - two sexes
+# simulate data for two sexes and fit to retained and discard catch samples from multinomial distribution
 set.seed(123)
 DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
 Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
@@ -418,10 +406,7 @@ params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta, Init_RetA50, In
 res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 res$ParamEst
-# ***************************************************************************************************
-# simulate data and fit to retained and discard catch samples from Dirichlet multinomial distribution
-# ***************************************************************************************************
-# simulate data - two sexes
+# simulate data for two sexes and fit to retained and discard catch samples from Dirichlet multinomial distribution
 set.seed(123)
 DistnType = 2 # 1=multinomial, 2=Dirichlet multinomial
 Theta = 0.3 # Smaller value # smaller value = greater dispersion (between 0 and 1)
@@ -463,13 +448,4 @@ params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta, Init_RetA50, In
 res=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
                                  ObsRetAgeFreq, ObsDiscAgeFreq)
 res$ParamEst
-#'
-}
-\description{
-This function fits a catch curve with an asymptotic, age-based logistic selectivity curve,
-to a sample of fish age frequency data, by minimising either a multinomial or Dirichlet
-multinomial the negative log-likelihood associated with the parameters and data, using nlminb.
-It provides various statistical outputs including convergence statistics, parameter estimates
-and associated 95 percent confidence limits and associated variance-covariance matrix, calculated
-using the MASS package
 }

@@ -105,8 +105,10 @@ Produce plot of fitted length-based catch curve to length composition data for d
 }
 \examples{
 # Simulate data
-SampleSize=5000 # sample size for retained catches (and same number for released fish, if an MLL is specified)
 set.seed(123)
+SampleSize=5000 # sample size for retained catches (and same number for released fish, if an MLL is specified)
+DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+Theta = NA # Dirichlet multinomial dispersion parameter. Set to NA for multinomial. Positive value for Dirichlet multinomial. Small value = high dispersion
 MaxAge = 30
 TimeStep = 1 # model timestep (e.g. 1 = annual, 1/12 = monthly)
 NatMortType = 1 # 1 = fixed, 2 = estimated with prior to allow for uncertainty
@@ -129,14 +131,14 @@ vbK = 0.2
 CVSizeAtAge = 0.08
 GrowthParams = c(Linf, vbK)
 RefnceAges = NA
-Res=SimLenAndAgeFreqData_EqMod(SampleSize, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
-                         SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
-ObsRetCatchFreqAtLen = Res$ObsRetCatchFreqAtLen
-ObsDiscCatchFreqAtLen = Res$ObsDiscCatchFreqAtLen
+SimRes=SimLenAndAgeFreqData_EqMod(SampleSize, DistnType, Theta, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
+                            SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
+ObsRetCatchFreqAtLen = SimRes$ObsRetCatchFreqAtLen
+ObsDiscCatchFreqAtLen = SimRes$ObsDiscCatchFreqAtLen
 RetenAtLen = NA # retention at length
-midpt=Res$midpt
-lbnd=Res$lbnd
-ubnd=Res$ubnd
+midpt=SimRes$midpt
+lbnd=SimRes$lbnd
+ubnd=SimRes$ubnd
 InitFishMort = 0.25 # specify starting parameters
 InitFishMort_logit = log(InitFishMort / (2 - InitFishMort)) # logit transform (so F is always between 0 and 2)
 InitL50 = 400

@@ -25,6 +25,8 @@ Produce plots of simulated age and length data from equilibrium population simul
 # Simulate data
 set.seed(123)
 SampleSize=5000 # sample size for retained catches (and same number for released fish, if an MLL is specified)
+DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+Theta = NA # Dirichlet multinomial dispersion parameter. Set to NA for multinomial. Positive value for Dirichlet multinomial. Small value = high dispersion
 MaxAge = 30
 TimeStep = 1 # model timestep (e.g. 1 = annual, 1/12 = monthly)
 NatMort = 4.22/MaxAge
@@ -44,7 +46,7 @@ vbK = 0.2
 CVSizeAtAge = 0.08
 GrowthParams = c(Linf, vbK)
 RefnceAges = NA
-SimRes=SimLenAndAgeFreqData_EqMod(SampleSize, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
+SimRes=SimLenAndAgeFreqData_EqMod(SampleSize, DistnType, Theta, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
                             SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
 # plot data
 PlotOpt=0 # 0=all plots, 1=retained lengths at age and growth curves, 2=retained plus discard lengths at age

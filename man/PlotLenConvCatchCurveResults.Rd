@@ -76,15 +76,15 @@ b = 2.0 # growth - Schnute
 CVSizeAtAge = 0.08
 GrowthParams = c(y1, y2, a, b)
 RefnceAges = c(t1,t2)
-Res=SimLenAndAgeFreqData_EqMod(SampleSize, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
-                         SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
-ObsRetCatchFreqAtLen = as.vector(Res$ObsRetCatchFreqAtLen)
+SimRes=SimLenAndAgeFreqData_EqMod(SampleSize, DistnType, Theta, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
+                            SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
+ObsRetCatchFreqAtLen = as.vector(SimRes$ObsRetCatchFreqAtLen)
 MinFreq = 20 # set minimum frequency for larger lengths for analysis
 # note, this needs to be high enough so that data for ln(n/dt) vs relative age for essentially straight
 # line - if not, Z will be biased!!!
-midpt=Res$midpt
-lbnd=Res$lbnd
-ubnd=Res$ubnd
+midpt=SimRes$midpt
+lbnd=SimRes$lbnd
+ubnd=SimRes$ubnd
 ModelType = 2 # 1 = von Bertalanffy growth curve (Pauly), 2 = length-converted catch curve - Schnute growth curve)
 res=GetLenConvCatchCurveResults(ModelType, GrowthParams, RefnceAges, ObsRetCatchFreqAtLen,
                                MinFreq, lbnd, midpt, ubnd, MaxAge)

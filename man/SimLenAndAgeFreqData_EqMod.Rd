@@ -6,6 +6,8 @@
 \usage{
 SimLenAndAgeFreqData_EqMod(
   SampleSize,
+  DistnType,
+  Theta,
   MaxAge,
   TimeStep,
   NatMort,
@@ -28,6 +30,10 @@ SimLenAndAgeFreqData_EqMod(
 \item{SampleSize}{required same size, single value generates this number of retained fish, and routines
 then determines an expected sample size for discarded fish based on input assumptions for selectivity and
 retention. Can also specify vector, e.g. SampleSize=c(10000, 2000) produces 10000 retained fish, 2000 discarded fish}
+
+\item{DistnType}{1=multinomial, 2=Dirichlet multinomial}
+
+\item{Theta}{Dirichlet multinomial dispersion parameter. Set to NA for multinomial. Low values = high dispersion.}
 
 \item{MaxAge}{maximum age}
 
@@ -76,6 +82,8 @@ Simulate length and age data, given specified growth, mortality and selectivity
 # Simulate data
 set.seed(123)
 SampleSize=5000 # sample size for retained catches (and same number for released fish, if an MLL is specified)
+DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+Theta = NA # Dirichlet multinomial dispersion parameter. Set to NA for multinomial. Positive value for Dirichlet multinomial. Small value = high dispersion
 MaxAge = 30
 TimeStep = 1 # model timestep (e.g. 1 = annual, 1/12 = monthly)
 NatMort = 4.22/MaxAge
@@ -95,8 +103,8 @@ vbK = 0.2
 CVSizeAtAge = 0.08
 GrowthParams = c(Linf, vbK)
 RefnceAges = NA
-Res=SimLenAndAgeFreqData_EqMod(SampleSize, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
-                         SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
+SimRes=SimLenAndAgeFreqData_EqMod(SampleSize, DistnType, Theta, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
+                            SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
 # 2 sexes, von Bertalanffy
 GrowthCurveType = 1 # 1 = von Bertalanffy, 2 = Schnute
 Linf = c(700,850)
@@ -104,8 +112,8 @@ vbK = c(0.3,0.2)
 CVSizeAtAge = c(0.08,0.08)
 GrowthParams = data.frame(Linf=Linf, vbK=vbK)
 RefnceAges = NA
-Res=SimLenAndAgeFreqData_EqMod(SampleSize, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
-                         SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
+SimRes=SimLenAndAgeFreqData_EqMod(SampleSize, DistnType, Theta, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
+                            SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
 # 1 sex, Schnute
 GrowthCurveType = 2 # 1 = von Bertalanffy, 2 = Schnute
 t1 = 0.5 # growth - Schnute
@@ -117,8 +125,8 @@ b = 3.0 # growth - Schnute
 GrowthParams = c(y1, y2, a, b)
 RefnceAges = c(t1,t2)
 CVSizeAtAge = 0.05
-Res=SimLenAndAgeFreqData_EqMod(SampleSize, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
-                         SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
+SimRes=SimLenAndAgeFreqData_EqMod(SampleSize, DistnType, Theta, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
+                            SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
 # 2 sexes, Schnute
 GrowthCurveType = 2 # 1 = von Bertalanffy, 2 = Schnute
 t1 = c(0.5,0.5) # growth - Schnute
@@ -130,12 +138,14 @@ b = c(3,3) # growth - Schnute
 CVSizeAtAge = c(0.05, 0.05)
 GrowthParams = data.frame(y1=y1, y2=y2, a=a, b=b)
 RefnceAges = data.frame(t1=t1,t2=t2)
-Res=SimLenAndAgeFreqData_EqMod(SampleSize, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
-                         SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
+SimRes=SimLenAndAgeFreqData_EqMod(SampleSize, DistnType, Theta, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
+                            SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
 # Example with selectivity specified as a vector
 # Simulate data
-SampleSize=1000
 set.seed(123)
+SampleSize=1000
+DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+Theta = NA # Dirichlet multinomial dispersion parameter. Set to NA for multinomial. Positive value for Dirichlet multinomial. Small value = high dispersion
 MaxAge = 30
 TimeStep = 1 # model timestep (e.g. 1 = annual, 1/12 = monthly)
 NatMort = 4.22/MaxAge
@@ -163,6 +173,6 @@ vbK = c(0.3,0.2)
 CVSizeAtAge = c(0.06,0.06)
 GrowthParams = data.frame(Linf=Linf, vbK=vbK)
 RefnceAges = NA
-SimRes=SimLenAndAgeFreqData_EqMod(SampleSize, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
+SimRes=SimLenAndAgeFreqData_EqMod(SampleSize, DistnType, Theta, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
                             SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
 }

@@ -145,8 +145,8 @@ vbK = 0.2
 CVSizeAtAge = 0.05
 RefnceAges = NA
 GrowthParams = c(Linf, vbK, CVSizeAtAge)
-Res=SimLenAndAgeFreqData_EqMod(SampleSize, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
-                         SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
+SimRes=SimLenAndAgeFreqData_EqMod(SampleSize, DistnType, Theta, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
+                            SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
 # 2 sexes, von Bertalanffy
 # GrowthCurveType = 1 # 1 = von Bertalanffy
 # Linf = c(700,850)
@@ -154,14 +154,14 @@ Res=SimLenAndAgeFreqData_EqMod(SampleSize, MaxAge, TimeStep, NatMort, FishMort, 
 # CVSizeAtAge = c(0.05,0.05)
 # RefnceAges = NA
 # GrowthParams = data.frame(Linf=Linf, vbK=vbK, CVSizeAtAge=CVSizeAtAge)
-# Res=SimLenAndAgeFreqData_EqMod(SampleSize, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
-#                          SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
-lbnd=Res$lbnd
-midpt=Res$midpt
-ubnd=Res$ubnd
+# SimRes=SimLenAndAgeFreqData_EqMod(SampleSize, DistnType, Theta, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
+#                             SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
+lbnd=SimRes$lbnd
+midpt=SimRes$midpt
+ubnd=SimRes$ubnd
 # get data - 1 sex (or combined sexes)
-ObsRetCatchFreqAtLen = as.vector(Res$ObsRetCatchFreqAtLen) # 1 sex
-ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+ObsRetCatchFreqAtLen = as.vector(SimRes$ObsRetCatchFreqAtLen) # 1 sex
+ObsRetCatchFreqAtLengthAndAge = as.matrix(SimRes$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
 ObsDiscCatchFreqAtLen = NA
 ObsDiscCatchFreqAtLengthAndAge = NA
 # # get data - 2 sexes
@@ -212,14 +212,14 @@ vbK = 0.2
 CVSizeAtAge = 0.05
 GrowthParams = c(Linf, vbK, CVSizeAtAge)
 RefnceAges = NA
-Res=SimLenAndAgeFreqData_EqMod(SampleSize, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
-                         SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
-lbnd=Res$lbnd
-midpt=Res$midpt
-ubnd=Res$ubnd
+SimRes=SimLenAndAgeFreqData_EqMod(SampleSize, DistnType, Theta, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
+                            SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
+lbnd=SimRes$lbnd
+midpt=SimRes$midpt
+ubnd=SimRes$ubnd
 # get data - 1 sex (or combined sexes)
-ObsRetCatchFreqAtLen = as.vector(Res$ObsRetCatchFreqAtLen) # 1 sex
-ObsRetCatchFreqAtLengthAndAge = as.matrix(Res$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
+ObsRetCatchFreqAtLen = as.vector(SimRes$ObsRetCatchFreqAtLen) # 1 sex
+ObsRetCatchFreqAtLengthAndAge = as.matrix(SimRes$ObsRetCatchFreqAtLengthAndDecAge) # 1 sex
 ObsDiscCatchFreqAtLen = NA
 ObsDiscCatchFreqAtLengthAndAge = NA
 # get params - 1 sex

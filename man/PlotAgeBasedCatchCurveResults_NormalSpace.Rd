@@ -82,157 +82,219 @@ plot of expected vs observed proportions at age
 This function produces plots of outputs of age-based catch curve analyses in normal space
 }
 \examples{
-# Simulate data from Multinomial distribution (single sex)
+# Simulate data - single sex
 set.seed(123)
+DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
+SampleSize = 500
 MinAge = 1
 MaxAge = 40
 Ages = MinAge:MaxAge
-NatMort <- exp(1.46 - (1.01 * (log(MaxAge)))) # i.e. Hoenig's (1983) eqn for fish
+nAges = length(Ages)
+SelA50 = 4
+SelA95 = 5.5
+EstRetenAtAge <- rep(1,nAges)
+DiscMort = 0
+NatMort = 0.12
 FMort = 0.1
-ZMort = FMort + NatMort
-SelA50 = 6
-SelA95 = 8
-SampleSize = 1000 # required sample size. For 2 sex model, same sample size generated for each sex.
-Res=SimAgeFreqData_EqMod(SampleSize, MinAge, MaxAge, SelA50, SelA95, NatMort, FMort)
-ObsAgeFreq = unlist(as.vector(Res$CatchSample)) # input as vector for single sex model
+res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+                         RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+ObsRetAgeFreq = as.vector(unlist(res$RetCatchSample)) # input as vector for single sex model
+ObsDiscAgeFreq = NA
 # Specify catch curve model and required inputs for that model
-# CatchCurveModel = 1 # Chapman Robson
-# nSexes = NA
-# DistnType = NA
-# NatMortType = NA
-# NatMort = NA
-# NatMort_sd = NA
-# RecAssump = 1
-# MinFreq = NA
-# CCResults = NA
-# CatchCurveModel = 2 # Linear
-# nSexes = NA
-# DistnType = NA
-# NatMortType = NA
-# NatMort = NA
-# NatMort_sd = NA
-# RecAssump = 1
-# MinFreq = 1
-# CCResults = NA
+CatchCurveModel = 1 # Chapman Robson
+nSexes = NA
+DistnType = NA
+NatMortType = NA
+NatMort = NA
+NatMort_sd = NA
+RecAssump = 1
+MinFreq = NA
+PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
+                                          NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
+                                          xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults=NA)
+CatchCurveModel = 2 # Linear
+nSexes = NA
+DistnType = NA
+NatMortType = NA
+NatMort = NA
+NatMort_sd = NA
+RecAssump = 1
+MinFreq = 1
+CCResults = NA
+EstRetenAtAge=NA
+PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
+                                          NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
+                                          xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults=NA)
+# single sex - retained fish only
+# simulate data
+set.seed(123)
+DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
+SampleSize = 500
+MinAge = 1
+MaxAge = 40
+Ages = MinAge:MaxAge
+nAges = length(Ages)
+SelA50 = 4
+SelA95 = 5.5
+RetA50 = NA
+RetA95 = NA
+EstRetenAtAge <- NA
+DiscMort = 0
+NatMort = 0.12
+FMort = 0.1
+res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+                         RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+ObsRetAgeFreq = as.vector(unlist(res$RetCatchSample)) # input as vector for single sex model
+
+ObsDiscAgeFreq = as.vector(unlist(res$DiscCatchSample)) # input as vector for single sex model
+ObsDiscAgeFreq = NA # input as vector for single sex model
+# Specify catch curve model and required inputs for that model
 CatchCurveModel = 3 # Logistic selectivity
 RecAssump = NA
 nSexes = 1
-DistnType = 1 # 1 = multinomial, 2 = Dirichlet multinomial
-SelDeltaVal = NA # NA, or fixed value if not estimating this parameter
+DistnType = 1 # 1 = Multinomial, 2 = Dirichlet multinomial
 NatMortType = 1 # 1 = fixed, 2 = estimated with prior
-NatMort = exp(1.46 - (1.01 * (log(MaxAge)))) # i.e. Hoenig's (1983) eqn for fish
-NatMort_sd = NA # in log space if NatMort is estimated, otherwise set to NA
-MinFreq = NA # # Logistic selectivity
+NatMort = 0.12
+NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
+DiscMort = 0
 Init_FMort = 0.2
-Init_SelA50 = 5
+InitFishMort_logit = log(Init_FMort / (2 - Init_FMort)) # logit transform (so F is always between 0 and 2)
+Init_SelA50 = 3.5
 Init_SelDelta = 2
-params = log(c(Init_FMort, Init_SelA50, Init_SelDelta))
+Init_RetA50 = NA
+Init_RetDelta = NA
+params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta)))
 CCResults=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
-                                 ObsRetAgeFreq, ObsDiscAgeFreq)
-CCResults$ParamEst
+                                       ObsRetAgeFreq, ObsDiscAgeFreq)
 PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
                                           NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
                                           xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults)
-
-# Simulate data from Dirichlet multinomial distribution (single sex)
-library(dirmult)
-# J = number of fish sampling events
-# K = number of age classes
-# n = number of fish sampled from each sampling event
-# pi = expected proportion at age
-# theta = amount of autocorrelation between ages of fish within sampling events
-# Fit catch curve with Dirichlet multinomial distribution objective function (single sex)
-CatchCurveModel = 3 # Logistic selectivity
+# single sex - retained fish and discards
+# simulate data
 set.seed(123)
-theta_val = 0.3
-simDat = simPop(J=50, K=nAges, n=10, pi=as.vector(unlist(Res$PropAtAge[1,])), theta=theta_val)
-simAges = data.frame(simDat$data)
-colnames(simAges)=Ages
-ObsAgeFreq = as.vector(colSums(simAges))
-nSexes = 1
-DistnType = 2 # 1 = multinomial, 2 = Dirichlet multinomial
-SelDeltaVal = NA # NA, or fixed value if not estimating this parameter
-NatMortType = 1 # 1 = fixed, 2 = estimated with prior
-NatMort = exp(1.46 - (1.01 * (log(MaxAge)))) # i.e. Hoenig's (1983) eqn for fish
-NatMort_sd = NA # in log space if NatMort is estimated, otherwise set to NA
-Init_FMort = 0.1
-Init_SelA50 = 5
-Init_SelDelta = 2
-Init_theta = 0.35
-Init_theta_logit = log(Init_theta/(1-Init_theta)) # logit transform (so theta is always between 0 and 1)
-params = c(log(Init_FMort), log(Init_SelA50), log(Init_SelDelta), Init_theta_logit)
-CCResults=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
-                                 ObsRetAgeFreq, ObsDiscAgeFreq)
-CCResults$ParamEst
-CCResults$EffSampSize
-PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
-                                          NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
-                                          xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults)
-
-# Simulate data from Multinomial distribution (two sexes)
-set.seed(123)
-CatchCurveModel = 3 # Logistic selectivity
+DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
+SampleSize = 500
 MinAge = 1
 MaxAge = 40
 Ages = MinAge:MaxAge
-NatMort <- exp(1.46 - (1.01 * (log(MaxAge)))) # i.e. Hoenig's (1983) eqn for fish
+nAges = length(Ages)
+SelA50 = 4
+SelA95 = 5.5
+RetA50 = 5
+RetA95 = 6.5
+EstRetenAtAge <- NA
+DiscMort = 0
+NatMort = 0.12
 FMort = 0.1
-ZMort = FMort + NatMort
-SelA50 = c(6,6.5)
-SelA95 = c(8,8.5)
-SampleSize = 1000 # required sample size. For 2 sex model, same sample size generated for each sex.
-Res=SimAgeFreqData_EqMod(SampleSize, MinAge, MaxAge, SelA50, SelA95, NatMort, FMort)
-ObsAgeFreq = Res$CatchSample
-# fit model (multinomial distribution - two sexes)
-nSexes = 2
-DistnType = 1 # 1 = multinomial, 2 = Dirichlet multinomial
-SelDeltaVal = NA # NA, or fixed value if not estimating this parameter
+res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+                         RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+ObsRetAgeFreq = as.vector(unlist(res$RetCatchSample)) # input as vector for single sex model
+ObsDiscAgeFreq = as.vector(unlist(res$DiscCatchSample)) # input as vector for single sex model
+# Specify catch curve model and required inputs for that model
+CatchCurveModel = 3 # Logistic selectivity
+RecAssump = NA
+nSexes = 1
+DistnType = 1 # 1 = Multinomial, 2 = Dirichlet multinomial
 NatMortType = 1 # 1 = fixed, 2 = estimated with prior
-NatMort = exp(1.46 - (1.01 * (log(MaxAge)))) # i.e. Hoenig's (1983) eqn for fish
-NatMort_sd = NA # in log space if NatMort is estimated, otherwise set to NA
+NatMort = 0.12
+NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
+DiscMort = 0
 Init_FMort = 0.2
-Init_SelA50 = c(5,5)
-Init_SelDelta = c(2,2.5)
-params = log(c(Init_FMort, Init_SelA50, Init_SelDelta))
+InitFishMort_logit = log(Init_FMort / (2 - Init_FMort)) # logit transform (so F is always between 0 and 2)
+Init_SelA50 = 3.5
+Init_SelDelta = 2
+Init_RetA50 = 5.5
+Init_RetDelta = 2
+params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta, Init_RetA50, Init_RetDelta)))
 CCResults=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
-                                 ObsRetAgeFreq, ObsDiscAgeFreq)
-CCResults$ParamEst
+                                       ObsRetAgeFreq, ObsDiscAgeFreq)
 PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
                                           NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
                                           xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults)
-
-# Simulate data from Dirichlet multinomial distribution (two sexes)
+# two sexes - retained fish
 set.seed(123)
-theta_val = 0.3
-# Females
-simDat_Fem = simPop(J=50, K=nAges, n=10, pi=as.vector(unlist(Res$PropAtAge[1,])), theta=theta_val)
-simAges_Fem = data.frame(simDat_Fem$data)
-colnames(simAges_Fem)=Ages
-ObsAgeFreq_Fem = as.vector(colSums(simAges_Fem))
-# Males
-simDat_Mal = simPop(J=50, K=nAges, n=10, pi=as.vector(unlist(Res$PropAtAge[2,])), theta=theta_val)
-simAges_Mal = data.frame(simDat_Mal$data)
-colnames(simAges_Mal)=Ages
-ObsAgeFreq_Mal = as.vector(colSums(simAges_Mal))
-ObsAgeFreq = t(data.frame(ObsAgeFreq_Fem,ObsAgeFreq_Mal))
-colnames(ObsAgeFreq)=Ages
-# fit model (Dirichlet multinomial distribution - two sexes)
+DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
+SampleSize = 500
+MinAge = 1
+MaxAge = 40
+Ages = MinAge:MaxAge
+nAges = length(Ages)
+SelA50 = c(4,4.5)
+SelA95 = c(5.5,6)
+RetA50 = NA
+RetA95 = NA
+EstRetenAtAge <- rep(1,nAges)
+DiscMort = 0
+NatMort = 0.12
+FMort = 0.1
+res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+                         RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+ObsRetAgeFreq = res$RetCatchSample
+ObsDiscAgeFreq = NA
+# Specify catch curve model and required inputs for that model
+CatchCurveModel = 3 # Logistic selectivity
+RecAssump = NA
 nSexes = 2
-DistnType = 2 # 1 = Multinomial, 2 = Dirichlet multinomial
-SelDeltaVal = NA # NA, or fixed value if not estimating this parameter
+DistnType = 1 # 1 = Multinomial, 2 = Dirichlet multinomial
 NatMortType = 1 # 1 = fixed, 2 = estimated with prior
-NatMort = exp(1.46 - (1.01 * (log(MaxAge))))
+NatMort = 0.12
 NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
-Init_FMort = 0.1
-Init_SelA50 = c(5,5)
-Init_SelDelta = c(2.5,2.5)
-Init_theta = 0.3
-Init_theta_logit = log(Init_theta/(1-Init_theta)) # logit transform (so theta is always between 0 and 1)
-params = c(log(Init_FMort), log(Init_SelA50), log(Init_SelDelta), Init_theta_logit)
+DiscMort = 0
+Init_FMort = 0.2
+InitFishMort_logit = log(Init_FMort / (2 - Init_FMort)) # logit transform (so F is always between 0 and 2)
+Init_SelA50 = c(3.5,4)
+Init_SelDelta = c(2,1.5)
+Init_RetA50 = NA
+Init_RetDelta = NA
+params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta)))
 CCResults=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
-                                 ObsRetAgeFreq, ObsDiscAgeFreq)
-CCResults$ParamEst
-CCResults$EffSampSize
+                                       ObsRetAgeFreq, ObsDiscAgeFreq)
+PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
+                                          NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
+                                          xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults)
+# two sexes - retained and discarded fish
+set.seed(123)
+DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+Theta = NA # Smaller value # smaller value = greater dispersion (between 0 and 1)
+SampleSize = 500
+MinAge = 1
+MaxAge = 40
+Ages = MinAge:MaxAge
+nAges = length(Ages)
+SelA50 = c(4,4.5)
+SelA95 = c(5.5,6)
+RetA50 = c(6,6.5)
+RetA95 = c(7,7.5)
+EstRetenAtAge <- NA
+DiscMort = 0
+NatMort = 0.12
+FMort = 0.1
+res=SimAgeFreqData_EqMod(SampleSize, DistnType, Theta, MinAge, MaxAge, SelA50, SelA95,
+                         RetA50, RetA95, EstRetenAtAge, DiscMort, NatMort, FMort)
+ObsRetAgeFreq = res$RetCatchSample
+ObsDiscAgeFreq = res$DiscCatchSample
+# Specify catch curve model and required inputs for that model
+CatchCurveModel = 3 # Logistic selectivity
+RecAssump = NA
+nSexes = 2
+DistnType = 1 # 1 = Multinomial, 2 = Dirichlet multinomial
+NatMortType = 1 # 1 = fixed, 2 = estimated with prior
+NatMort = 0.12
+NatMort_sd = NA # standard deviation for natural mortality in log space. Set to NA if NatMortType = 1
+DiscMort = 0
+Init_FMort = 0.2
+InitFishMort_logit = log(Init_FMort / (2 - Init_FMort)) # logit transform (so F is always between 0 and 2)
+Init_SelA50 = c(3.5,4)
+Init_SelDelta = c(2,1.5)
+Init_RetA50 = c(5.5,6)
+Init_RetDelta = c(2,1.5)
+params = c(InitFishMort_logit, log(c(Init_SelA50, Init_SelDelta, Init_RetA50, Init_RetDelta)))
+CCResults=GetLogisticCatchCurveResults(params, EstRetenAtAge, nSexes, DistnType, NatMortType, NatMort, NatMort_sd, DiscMort, MinAge, MaxAge,
+                                       ObsRetAgeFreq, ObsDiscAgeFreq)
 PlotAgeBasedCatchCurveResults_NormalSpace(RecAssump, SpecRecAge=NA, MinFreq, MinAge, MaxAge, nSexes, DistnType, EstRetenAtAge,
                                           NatMortType, NatMort, NatMort_sd, ObsRetAgeFreq, ObsDiscAgeFreq, CatchCurveModel, MainLabel=NA,
                                           xaxis_lab=NA, yaxis_lab=NA, xmax=NA, xint=NA, ymax=NA, yint=NA, PlotCLs=T, CCResults)

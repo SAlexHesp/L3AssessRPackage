@@ -2,6 +2,127 @@
 using namespace Rcpp;
 
 
+
+// [[Rcpp::export]]
+List CalcSurvAndCatch_LogisticCatchCurve_cpp(const int nSexes, const int nAges, NumericVector Ages, NumericVector SelA50, NumericVector SelA95,
+                                             NumericVector RetA50, NumericVector RetA95, NumericVector EstRetenAtAge, const double NatMort,
+                                             const double FMort, const double DiscMort) {
+
+
+  // this routine is used to calculate expected catches at age, used in likelihood function for age-based catch curve
+  // assuming logistic selectivity
+  
+  NumericMatrix GearSelAtAge(nSexes, nAges);
+  NumericMatrix RetenAtAge(nSexes, nAges);
+  NumericMatrix LandSelAtAge(nSexes, nAges);
+  NumericMatrix DiscSelAtAge(nSexes, nAges);
+  NumericMatrix FAtAge(nSexes, nAges);
+  NumericMatrix LandFAtAge(nSexes, nAges);
+  NumericMatrix DiscFAtAge(nSexes, nAges);
+  NumericMatrix ZAtAge(nSexes, nAges);
+  NumericMatrix N(nSexes, nAges);
+  NumericMatrix RetCatchAtAge(nSexes, nAges);
+  NumericMatrix DiscCatchAtAge(nSexes, nAges);
+  NumericMatrix RetPropCatchAtAge(nSexes, nAges);
+  NumericMatrix DiscPropCatchAtAge(nSexes, nAges);
+  NumericVector SumRetCatchAtAge(nSexes);
+  NumericVector SumDiscCatchAtAge(nSexes);
+  
+  int i;
+  int s;
+  for (s=0; s<nSexes; s++) {
+    for (i=0; i<nAges; i++) {
+
+      GearSelAtAge(s,i) = 1 / (1 + exp(-log(19) * (Ages(i) - SelA50(s)) / (SelA95(s) - SelA50(s)))); // Gear selectivity
+
+      if (!NumericVector::is_na(EstRetenAtAge(0))) {
+        RetenAtAge(s,i) = EstRetenAtAge(i); // Retention probability
+      } else {
+      if (!NumericVector::is_na(RetA50(s))) {
+        RetenAtAge(s,i) = 1 / (1 + exp(-log(19) * (Ages(i) - RetA50(s)) / (RetA95(s) - RetA50(s))));
+      } else {
+        RetenAtAge(s,i) = 1;
+        }
+      }
+    
+    LandSelAtAge(s,i) = GearSelAtAge(s,i) * RetenAtAge(s,i); // Landings selectivity
+    DiscSelAtAge(s,i) = GearSelAtAge(s,i) * (1 - RetenAtAge(s,i)); // Discard selectivity
+
+    LandFAtAge(s,i) = FMort * LandSelAtAge(s,i); // Fishing mortality associated with landings
+    DiscFAtAge(s,i) = FMort * DiscMort * DiscSelAtAge(s,i); // Fishing mortality associated with discards
+
+    FAtAge(s,i) = FMort * (LandSelAtAge(s,i) + (DiscMort * DiscSelAtAge(s,i))); // fishing mortality at age (landings plus discards)
+    ZAtAge(s,i) = NatMort + FAtAge(s,i); // total mortality at age
+
+    } // i
+  } // s
+
+  for (s=0; s<nSexes; s++) {
+    if (nSexes == 1) {
+      N(s,0) = 1;       
+    } else {
+      N(s,0) = 0.5;
+    }
+
+    RetCatchAtAge(s,0) = N(s,0) * (LandFAtAge(s,0) / ZAtAge(s,0)) * (1 - exp(-ZAtAge(s,0))); // retained catch at age
+    DiscCatchAtAge(s,0) = N(s,0) * ((FMort * DiscSelAtAge(s,0)) / ZAtAge(s,0)) * (1 - exp(-ZAtAge(s,0))); // discarded catch at age (that survive or die)
+    SumRetCatchAtAge(s) = RetCatchAtAge(s,0);
+    SumDiscCatchAtAge(s) = DiscCatchAtAge(s,0);
+  } // s
+
+  for (s=0; s<nSexes; s++) {    
+    for (i=1; i<nAges; i++) {
+
+      if (i < nAges-1) {
+        N(s,i) = N(s,i-1) * exp(-ZAtAge(s,i-1)); // survival
+      } else {
+        N(s,i) = N(s,i-1) * exp(-ZAtAge(s,i-1)) / (1 - exp(-ZAtAge(s,i))); // plus group
+      }
+
+      RetCatchAtAge(s,i) = N(s,i) * (LandFAtAge(s,i) / ZAtAge(s,i)) * (1 - exp(-ZAtAge(s,i))); // retained catch at age
+      DiscCatchAtAge(s,i) = N(s,i) * ((FMort * DiscSelAtAge(s,i)) / ZAtAge(s,i)) * (1 - exp(-ZAtAge(s,i))); // discarded catch at age (that survive or die)
+      SumRetCatchAtAge(s) += RetCatchAtAge(s,i);
+      SumDiscCatchAtAge(s) += DiscCatchAtAge(s,i);
+
+    } // i
+  } // s
+
+    // calculate catch proportions at age
+  for (s=0; s<nSexes; s++) {    
+    for (i=0; i<nAges; i++) {
+      if (SumRetCatchAtAge(s) > 0.0) {
+        RetPropCatchAtAge(s,i) = RetCatchAtAge(s,i) / SumRetCatchAtAge(s);
+      } else {
+        RetPropCatchAtAge(s,i) = 0.0;
+      }
+
+      if (SumDiscCatchAtAge(s) > 0.0) {
+        DiscPropCatchAtAge(s,i) = DiscCatchAtAge(s,i) / SumDiscCatchAtAge(s);
+      } else {
+        DiscPropCatchAtAge(s,i) = 0.0;
+      }
+    } // i
+  } // s
+
+  return List::create(Named("Ages") = Ages,
+                 Named("nSexes") = nSexes,
+                 Named("GearSelAtAge") = GearSelAtAge,
+                 Named("RetenAtAge") = RetenAtAge,
+                 Named("LandSelAtAge") = LandSelAtAge,
+                 Named("DiscSelAtAge") = DiscSelAtAge,
+                 Named("LandFAtAge") = LandFAtAge,
+                 Named("DiscFAtAge") = DiscFAtAge,
+                 Named("FAtAge") = FAtAge,
+                 Named("ZAtAge") = ZAtAge,
+                 Named("N") = N,
+                 Named("RetCatchAtAge") = RetCatchAtAge,
+                 Named("DiscCatchAtAge") = DiscCatchAtAge,
+                 Named("RetPropCatchAtAge") = RetPropCatchAtAge,
+                 Named("DiscPropCatchAtAge") = DiscPropCatchAtAge);
+
+}
+
+
 // [[Rcpp::export]]
 NumericMatrix CalcExpCatchPropIntAgeGivenLength_cpp(const int nLenCl, const int nAgeCl,
                                                     NumericMatrix ExpRetCatchPropLengthGivenIntAge,
@@ -39,7 +160,7 @@ NumericMatrix CalcExpCatchPropIntAgeGivenLength_cpp(const int nLenCl, const int 
 // [[Rcpp::export]]
 double CalcNLLCondAgeAtLength_cpp(const int nLenCl, const int nAgeCl,
                                   NumericMatrix ObsCatchFreqAtLengthAndIntAge,
-                                  NumericVector ExpRetCatchPropIntAgeGivenLength) {
+                                  NumericMatrix ExpRetCatchPropIntAgeGivenLength) {
 
 
   //conditional age at length likelihood (based on mathematical description
@@ -71,7 +192,7 @@ List CalcCatches_AgeAndLengthBasedCatchCurves_cpp(NumericVector params, const do
                                                   NumericVector RecLenDist, const double InitRecNumber, const int MaxAge,
                                                   const double TimeStep, const int nTimeSteps, const int nLenCl, NumericVector midpt,
                                                   NumericVector RetAtLength, NumericVector SelAtLength, const double DiscMort,
-                                                  NumericMatrix LTM) {
+                                                  NumericMatrix LTM, IntegerVector LowerLTMIndex, IntegerVector UpperLTMIndex) {
 
   int i;
   int ii;
@@ -152,17 +273,23 @@ List CalcCatches_AgeAndLengthBasedCatchCurves_cpp(NumericVector params, const do
         Fish_SurvPerRecAtDecAgeLen(t,i) = Fish_NPerRecAtDecAgeLen(t-1,i) * exp(-ZAtLen(i)*TimeStep);
       } // end if
       if (t == nTimeSteps-1) {
-        Fish_SurvPerRecAtDecAgeLen(t,i) = Fish_NPerRecAtDecAgeLen(t-1,i) * exp(-ZAtLen(i)*TimeStep);
-        // (1 - exp(-ZAtLen(i)));
+        Fish_SurvPerRecAtDecAgeLen(t,i) = Fish_NPerRecAtDecAgeLen(t-1,i) * exp(-ZAtLen(i)*TimeStep)
+        / (1 - exp(-ZAtLen(i)*TimeStep));
       } // end if
       //std::cout << " t " << t << " i " << i << " Fish_SurvPerRecAtDecAgeLen " << Fish_SurvPerRecAtDecAgeLen(t,i) << std::endl;
     } // i
 
-
     // grow fish
-    for (ii=0; ii<nLenCl; ii++) {  // starting length class
-      for (i=0; i<nLenCl; i++) { // ending length class
-        Fish_NPerRecAtDecAgeLen(t,i) = Fish_NPerRecAtDecAgeLen(t,i) + (Fish_SurvPerRecAtDecAgeLen(t,ii) * LTM(i,ii));
+    //for (ii=0; ii<nLenCl; ii++) {  // starting length class
+    //  for (i=0; i<nLenCl; i++) { // ending length class
+    //    Fish_NPerRecAtDecAgeLen(t,i) = Fish_NPerRecAtDecAgeLen(t,i) + (Fish_SurvPerRecAtDecAgeLen(t,ii) * LTM(i,ii));
+    //  } // i
+    //} // ii
+
+    // Grow fish
+    for (ii = 0; ii < nLenCl; ii++) {  // Starting length class
+      for (i = LowerLTMIndex(ii); i <= UpperLTMIndex(ii); i++) {  // Only calculate transitions within the specified LTM range (for speed)
+        Fish_NPerRecAtDecAgeLen(t,i) += Fish_SurvPerRecAtDecAgeLen(t,ii) * LTM(i,ii);
       } // i
     } // ii
 
@@ -203,40 +330,165 @@ List CalcCatches_AgeAndLengthBasedCatchCurves_cpp(NumericVector params, const do
 
 } // end function
 
-// [[Rcpp::export]]
-NumericMatrix CalcLTM_cpp(NumericVector TimeStepGrowthSizeInc, const double CVSizeAtAge,
-                                  NumericVector lbnd, NumericVector midpt, NumericVector ubnd,
-                                  const int nLenCl) {
+//NumericMatrix CalcLTM_cpp(NumericVector TimeStepGrowthSizeInc, const double CVSizeAtAge,
+//                                  NumericVector lbnd, NumericVector midpt, NumericVector ubnd,
+//                                  const int nLenCl) {
+//
+//  // set up data frame for length-transition matrix
+//  int i;
+//  int ii;
+//  NumericMatrix LTM(nLenCl, nLenCl);
+//  NumericVector MeanEndingLength(nLenCl);
+//  NumericVector StDev(nLenCl);
+//  NumericVector temp;
+//  double colsum;
+//
+//    MeanEndingLength = midpt + TimeStepGrowthSizeInc;
+//    StDev = MeanEndingLength * CVSizeAtAge;
+//
+//      for (ii=0; ii<nLenCl; ii++) { // starting length class, upper bound - lower bound
+//
+//       temp = pnorm(ubnd, MeanEndingLength(ii), StDev(ii)) -
+//          pnorm(lbnd, MeanEndingLength(ii), StDev(ii));
+//
+//        // ensure columns sum to zero
+//        colsum = sum(temp);
+//        if (colsum > 0.0) {
+//          temp = temp / colsum;
+//        }
+//        
+//        for (i=0; i<nLenCl; i++) {
+//          LTM(i,ii) = temp(i);
+//        }
+//      }
+//
+//      return LTM;
+//}
 
-  // set up data frame for length-transition matrix
+
+// [[Rcpp::export]]
+List CalcLTM_cpp(NumericVector TimeStepGrowthSizeInc, const double CVSizeAtAge,
+                 NumericVector lbnd, NumericVector midpt, NumericVector ubnd, const int nLenCl) {
+
+  // Variable declarations
   int i;
   int ii;
-  NumericMatrix LTM(nLenCl, nLenCl);
-  NumericVector MeanEndingLength(nLenCl);
-  NumericVector StDev(nLenCl);
-  NumericVector temp;
-  double colsum;
+  int LowerIndex;
+  int UpperIndex;
+  int NearestIndex;
+  const double nSD = 5.0;
 
-    MeanEndingLength = midpt + TimeStepGrowthSizeInc;
+  double MeanEndingLength;
+  double StDev;
+  double LowerLength;
+  double UpperLength;
+  double colsum;
+  double pUpper;
+  double pLower;
+  double MinDistance;
+  double Distance;
+
+  NumericMatrix LTM(nLenCl, nLenCl);
+  IntegerVector LowerLTMIndex(nLenCl);
+  IntegerVector UpperLTMIndex(nLenCl);
+  IntegerVector LTMFallback(nLenCl);
+
+  // Diagnostic outputs
+  NumericVector MeanEndingLengths(nLenCl);
+  NumericVector StDevs(nLenCl);
+  NumericVector LowerLengths(nLenCl);
+  NumericVector UpperLengths(nLenCl);
+
+  // Calculate length-transition probabilities
+  for (ii = 0; ii < nLenCl; ii++) {
+
+    // Expected ending length and standard deviation
+    MeanEndingLength = midpt[ii] + TimeStepGrowthSizeInc[ii];
     StDev = MeanEndingLength * CVSizeAtAge;
 
-      for (ii=0; ii<nLenCl; ii++) { // starting length class, upper bound - lower bound
+    // Restrict calculations to +/- nSD standard deviations
+    LowerLength = MeanEndingLength - nSD * StDev;
+    UpperLength = MeanEndingLength + nSD * StDev;
 
-        temp = pnorm(ubnd, MeanEndingLength(ii), StDev(ii)) -
-          pnorm(lbnd, MeanEndingLength(ii), StDev(ii));
+    // Store diagnostic values
+    MeanEndingLengths[ii] = MeanEndingLength;
+    StDevs[ii] = StDev;
+    LowerLengths[ii] = LowerLength;
+    UpperLengths[ii] = UpperLength;
 
-        // ensure columns sum to zero
-        colsum = sum(temp);
-        if (colsum > 0.0) {
-          temp = temp / colsum;
+    LowerIndex = nLenCl;
+    UpperIndex = -1;
+
+    // Identify ending-length classes intersecting this interval
+    for (i = 0; i < nLenCl; i++) {
+
+      if (ubnd[i] >= LowerLength && lbnd[i] <= UpperLength) {
+
+        if (LowerIndex == nLenCl) {
+          LowerIndex = i;
         }
-        
-        for (i=0; i<nLenCl; i++) {
-          LTM(i,ii) = temp(i);
+       UpperIndex = i;
+      }
+    }
+
+    // Store transition indices
+    LowerLTMIndex[ii] = LowerIndex;
+    UpperLTMIndex[ii] = UpperIndex;
+
+    // Calculate transition probabilities only within selected classes
+    colsum = 0.0;
+
+    for (i = LowerIndex; i <= UpperIndex; i++) {
+
+      pUpper = R::pnorm(ubnd[i], MeanEndingLength, StDev, 1, 0);
+      pLower = R::pnorm(lbnd[i], MeanEndingLength, StDev, 1, 0);
+
+      LTM(i, ii) = pUpper - pLower;
+      colsum += LTM(i, ii);
+    }
+
+    // Normalise column to sum to one
+    if (colsum > 0.0) {
+
+      for (i = LowerIndex; i <= UpperIndex; i++) {
+        LTM(i, ii) /= colsum;
+      }
+
+    } else {
+
+      // Numerical fallback: assign all probability to nearest length class
+      NearestIndex = 0;
+      MinDistance = std::abs(midpt[0] - MeanEndingLength);
+
+      for (i = 1; i < nLenCl; i++) {
+
+        Distance = std::abs(midpt[i] - MeanEndingLength);
+
+        if (Distance < MinDistance) {
+          MinDistance = Distance;
+          NearestIndex = i;
         }
       }
 
-      return LTM;
+      LTM(NearestIndex, ii) = 1.0;
+
+      LowerLTMIndex[ii] = NearestIndex;
+      UpperLTMIndex[ii] = NearestIndex;
+
+      // Record fallback
+      LTMFallback[ii] = 1;
+    }
+  }
+
+  return List::create(
+    Named("LTM") = LTM,
+    Named("LowerLTMIndex") = LowerLTMIndex,
+    Named("UpperLTMIndex") = UpperLTMIndex,
+    Named("LTMFallback") = LTMFallback,
+    Named("MeanEndingLengths") = MeanEndingLengths,
+    Named("StDevs") = StDevs,
+    Named("LowerLengths") = LowerLengths,
+    Named("UpperLengths") = UpperLengths);
 }
 
 // [[Rcpp::export]]

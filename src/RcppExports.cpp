@@ -10,6 +10,27 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// CalcSurvAndCatch_LogisticCatchCurve_cpp
+List CalcSurvAndCatch_LogisticCatchCurve_cpp(const int nSexes, const int nAges, NumericVector Ages, NumericVector SelA50, NumericVector SelA95, NumericVector RetA50, NumericVector RetA95, NumericVector EstRetenAtAge, const double NatMort, const double FMort, const double DiscMort);
+RcppExport SEXP _L3Assess_CalcSurvAndCatch_LogisticCatchCurve_cpp(SEXP nSexesSEXP, SEXP nAgesSEXP, SEXP AgesSEXP, SEXP SelA50SEXP, SEXP SelA95SEXP, SEXP RetA50SEXP, SEXP RetA95SEXP, SEXP EstRetenAtAgeSEXP, SEXP NatMortSEXP, SEXP FMortSEXP, SEXP DiscMortSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const int >::type nSexes(nSexesSEXP);
+    Rcpp::traits::input_parameter< const int >::type nAges(nAgesSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type Ages(AgesSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type SelA50(SelA50SEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type SelA95(SelA95SEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type RetA50(RetA50SEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type RetA95(RetA95SEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type EstRetenAtAge(EstRetenAtAgeSEXP);
+    Rcpp::traits::input_parameter< const double >::type NatMort(NatMortSEXP);
+    Rcpp::traits::input_parameter< const double >::type FMort(FMortSEXP);
+    Rcpp::traits::input_parameter< const double >::type DiscMort(DiscMortSEXP);
+    rcpp_result_gen = Rcpp::wrap(CalcSurvAndCatch_LogisticCatchCurve_cpp(nSexes, nAges, Ages, SelA50, SelA95, RetA50, RetA95, EstRetenAtAge, NatMort, FMort, DiscMort));
+    return rcpp_result_gen;
+END_RCPP
+}
 // CalcExpCatchPropIntAgeGivenLength_cpp
 NumericMatrix CalcExpCatchPropIntAgeGivenLength_cpp(const int nLenCl, const int nAgeCl, NumericMatrix ExpRetCatchPropLengthGivenIntAge, NumericVector ExpRetCatchPropAtIntAge);
 RcppExport SEXP _L3Assess_CalcExpCatchPropIntAgeGivenLength_cpp(SEXP nLenClSEXP, SEXP nAgeClSEXP, SEXP ExpRetCatchPropLengthGivenIntAgeSEXP, SEXP ExpRetCatchPropAtIntAgeSEXP) {
@@ -25,7 +46,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // CalcNLLCondAgeAtLength_cpp
-double CalcNLLCondAgeAtLength_cpp(const int nLenCl, const int nAgeCl, NumericMatrix ObsCatchFreqAtLengthAndIntAge, NumericVector ExpRetCatchPropIntAgeGivenLength);
+double CalcNLLCondAgeAtLength_cpp(const int nLenCl, const int nAgeCl, NumericMatrix ObsCatchFreqAtLengthAndIntAge, NumericMatrix ExpRetCatchPropIntAgeGivenLength);
 RcppExport SEXP _L3Assess_CalcNLLCondAgeAtLength_cpp(SEXP nLenClSEXP, SEXP nAgeClSEXP, SEXP ObsCatchFreqAtLengthAndIntAgeSEXP, SEXP ExpRetCatchPropIntAgeGivenLengthSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -33,14 +54,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const int >::type nLenCl(nLenClSEXP);
     Rcpp::traits::input_parameter< const int >::type nAgeCl(nAgeClSEXP);
     Rcpp::traits::input_parameter< NumericMatrix >::type ObsCatchFreqAtLengthAndIntAge(ObsCatchFreqAtLengthAndIntAgeSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type ExpRetCatchPropIntAgeGivenLength(ExpRetCatchPropIntAgeGivenLengthSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type ExpRetCatchPropIntAgeGivenLength(ExpRetCatchPropIntAgeGivenLengthSEXP);
     rcpp_result_gen = Rcpp::wrap(CalcNLLCondAgeAtLength_cpp(nLenCl, nAgeCl, ObsCatchFreqAtLengthAndIntAge, ExpRetCatchPropIntAgeGivenLength));
     return rcpp_result_gen;
 END_RCPP
 }
 // CalcCatches_AgeAndLengthBasedCatchCurves_cpp
-List CalcCatches_AgeAndLengthBasedCatchCurves_cpp(NumericVector params, const double NatMortVal, NumericVector RecLenDist, const double InitRecNumber, const int MaxAge, const double TimeStep, const int nTimeSteps, const int nLenCl, NumericVector midpt, NumericVector RetAtLength, NumericVector SelAtLength, const double DiscMort, NumericMatrix LTM);
-RcppExport SEXP _L3Assess_CalcCatches_AgeAndLengthBasedCatchCurves_cpp(SEXP paramsSEXP, SEXP NatMortValSEXP, SEXP RecLenDistSEXP, SEXP InitRecNumberSEXP, SEXP MaxAgeSEXP, SEXP TimeStepSEXP, SEXP nTimeStepsSEXP, SEXP nLenClSEXP, SEXP midptSEXP, SEXP RetAtLengthSEXP, SEXP SelAtLengthSEXP, SEXP DiscMortSEXP, SEXP LTMSEXP) {
+List CalcCatches_AgeAndLengthBasedCatchCurves_cpp(NumericVector params, const double NatMortVal, NumericVector RecLenDist, const double InitRecNumber, const int MaxAge, const double TimeStep, const int nTimeSteps, const int nLenCl, NumericVector midpt, NumericVector RetAtLength, NumericVector SelAtLength, const double DiscMort, NumericMatrix LTM, IntegerVector LowerLTMIndex, IntegerVector UpperLTMIndex);
+RcppExport SEXP _L3Assess_CalcCatches_AgeAndLengthBasedCatchCurves_cpp(SEXP paramsSEXP, SEXP NatMortValSEXP, SEXP RecLenDistSEXP, SEXP InitRecNumberSEXP, SEXP MaxAgeSEXP, SEXP TimeStepSEXP, SEXP nTimeStepsSEXP, SEXP nLenClSEXP, SEXP midptSEXP, SEXP RetAtLengthSEXP, SEXP SelAtLengthSEXP, SEXP DiscMortSEXP, SEXP LTMSEXP, SEXP LowerLTMIndexSEXP, SEXP UpperLTMIndexSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -57,12 +78,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< NumericVector >::type SelAtLength(SelAtLengthSEXP);
     Rcpp::traits::input_parameter< const double >::type DiscMort(DiscMortSEXP);
     Rcpp::traits::input_parameter< NumericMatrix >::type LTM(LTMSEXP);
-    rcpp_result_gen = Rcpp::wrap(CalcCatches_AgeAndLengthBasedCatchCurves_cpp(params, NatMortVal, RecLenDist, InitRecNumber, MaxAge, TimeStep, nTimeSteps, nLenCl, midpt, RetAtLength, SelAtLength, DiscMort, LTM));
+    Rcpp::traits::input_parameter< IntegerVector >::type LowerLTMIndex(LowerLTMIndexSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type UpperLTMIndex(UpperLTMIndexSEXP);
+    rcpp_result_gen = Rcpp::wrap(CalcCatches_AgeAndLengthBasedCatchCurves_cpp(params, NatMortVal, RecLenDist, InitRecNumber, MaxAge, TimeStep, nTimeSteps, nLenCl, midpt, RetAtLength, SelAtLength, DiscMort, LTM, LowerLTMIndex, UpperLTMIndex));
     return rcpp_result_gen;
 END_RCPP
 }
 // CalcLTM_cpp
-NumericMatrix CalcLTM_cpp(NumericVector TimeStepGrowthSizeInc, const double CVSizeAtAge, NumericVector lbnd, NumericVector midpt, NumericVector ubnd, const int nLenCl);
+List CalcLTM_cpp(NumericVector TimeStepGrowthSizeInc, const double CVSizeAtAge, NumericVector lbnd, NumericVector midpt, NumericVector ubnd, const int nLenCl);
 RcppExport SEXP _L3Assess_CalcLTM_cpp(SEXP TimeStepGrowthSizeIncSEXP, SEXP CVSizeAtAgeSEXP, SEXP lbndSEXP, SEXP midptSEXP, SEXP ubndSEXP, SEXP nLenClSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -106,9 +129,10 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_L3Assess_CalcSurvAndCatch_LogisticCatchCurve_cpp", (DL_FUNC) &_L3Assess_CalcSurvAndCatch_LogisticCatchCurve_cpp, 11},
     {"_L3Assess_CalcExpCatchPropIntAgeGivenLength_cpp", (DL_FUNC) &_L3Assess_CalcExpCatchPropIntAgeGivenLength_cpp, 4},
     {"_L3Assess_CalcNLLCondAgeAtLength_cpp", (DL_FUNC) &_L3Assess_CalcNLLCondAgeAtLength_cpp, 4},
-    {"_L3Assess_CalcCatches_AgeAndLengthBasedCatchCurves_cpp", (DL_FUNC) &_L3Assess_CalcCatches_AgeAndLengthBasedCatchCurves_cpp, 13},
+    {"_L3Assess_CalcCatches_AgeAndLengthBasedCatchCurves_cpp", (DL_FUNC) &_L3Assess_CalcCatches_AgeAndLengthBasedCatchCurves_cpp, 15},
     {"_L3Assess_CalcLTM_cpp", (DL_FUNC) &_L3Assess_CalcLTM_cpp, 6},
     {"_L3Assess_UpdateGrowthAndSurvival_cpp", (DL_FUNC) &_L3Assess_UpdateGrowthAndSurvival_cpp, 17},
     {NULL, NULL, 0}

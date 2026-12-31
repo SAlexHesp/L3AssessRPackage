@@ -94,4 +94,3 @@ length, for sexes combined or separate (FAtLenDisc, FAtLenDisc_Fem, FAtLenDisc_M
 \description{
 This function undertakes a range of calculations required by the length and age and lengths-based catch curves
 }
-\keyword{internal}

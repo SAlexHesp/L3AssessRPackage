@@ -22,9 +22,10 @@ multivariate normal distribution.
 }
 \examples{
 # Simulate data
-library(dirmult)
-SampleSize=1000 # sample size for retained catches (and same number for released fish, if an MLL is specified)
 set.seed(123)
+SampleSize=1000 # sample size for retained catches (and same number for released fish, if an MLL is specified)
+DistnType = 1 # 1=multinomial, 2=Dirichlet multinomial
+Theta = NA # Dirichlet multinomial dispersion parameter. Set to NA for multinomial. Positive value for Dirichlet multinomial. Small value = high dispersion
 MaxAge = 30
 TimeStep = 1 # model timestep (e.g. 1 = annual, 1/12 = monthly)
 NatMort = 4.22/MaxAge # natural mortality, in normal space
@@ -45,33 +46,8 @@ vbK = 0.2
 CVSizeAtAge = 0.08
 GrowthParams = c(Linf, vbK)
 RefnceAges = NA
-Res=SimLenAndAgeFreqData_EqMod(SampleSize, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
-                               SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
-
-Ages = Res$ModelDiag$DecAges
-ObsAgeFreq  = as.vector(table(factor(Res$ObsDecAgeRetCatch, levels=Ages)))
-# Simulate marginal age data from Dirichlet multinomial distribution (single sex)
-# J = number of fish sampling events
-# K = number of age classes
-# n = number of fish sampled from each sampling event
-# pi = expected proportion at age
-# theta = amount of autocorrelation between ages of fish within sampling events
-# Fit catch curve with Dirichlet multinomial distribution objective function (single sex)
-set.seed(123)
-nSampEvents = 100
-nFishPerSampEvent = 10
-theta_val = 0.6
-simDat = simPop(J=nSampEvents, K=nAges, n=nFishPerSampEvent, pi=as.vector(unlist(Res$ModelDiag$ExpRetCatchPropAtDecAge)), theta=theta_val)
-simAges = data.frame(simDat$data)
-colnames(simAges)=Ages
-ObsAgeFreq = as.vector(colSums(simAges))
-# Simulate marginal length data from Dirichlet multinomial distribution (single sex)
-midpt = Res$midpt
-ExpPropAtLen = Res$ModelDiag$ExpRetCatchPropAtLen_Fem
-# plot(midpt, Res$ModelDiag$ExpRetCatchPropAtLen_Fem, "l")
-# lines(midpt, Res$ModelDiag$ExpRetCatchPropAtLen_Mal, col="blue") # check that same for both sexes (as single sex model)
-res=SimLenFreqDat_DirMultDistn_EqMod(nSampEvents, nFishPerSampEvent, theta_val, midpt, ExpPropAtLen)
-ObsRetCatchFreqAtLen = res$simLenFreq
+SimRes=SimLenAndAgeFreqData_EqMod(SampleSize, DistnType, Theta, MaxAge, TimeStep, NatMort, FishMort, MaxLen, LenInc, MLL, SelectivityType,
+                            SelParams, RetenParams, SelectivityAtLen, DiscMort, GrowthCurveType, GrowthParams, RefnceAges, CVSizeAtAge)
 
 # Age-based catch curve
 # Specify catch curve model and required inputs for that model
